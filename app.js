@@ -2142,7 +2142,7 @@ content.addEventListener("submit", event => {
       } else {
         item.descriptors = Object.fromEntries(["1", "2", "3", "4"].map(level => [
           level, String(row.querySelector(`[name="rubricDescriptor${level}"]`).value).trim()
-        ]));
+        ]).filter(([, descriptor]) => descriptor));
       }
       return item;
     });
