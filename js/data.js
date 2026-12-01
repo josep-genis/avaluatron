@@ -31,7 +31,42 @@ export function clone(value) {
 }
 
 export function getSequenceItems(level) {
-  return level.situations.flatMap(situation => situation.activities);
+  return (level.situations || []).flatMap(situation => situation.activities || []);
+}
+
+export const TRIMESTER_HOURS = 11;
+export const VALID_SUBJECT_SEQUENCE_HOURS = [11, 22, 33];
+
+export function normalizeTrimester(value) {
+  const trimester = Number(value);
+  return trimester === 2 || trimester === 3 ? trimester : 1;
+}
+
+export function getSituationTrimester(situation) {
+  return normalizeTrimester(situation?.trimester);
+}
+
+export function getSequenceTotalHours(level) {
+  return getSequenceItems(level).reduce((total, item) => total + Number(item.hours || 0), 0);
+}
+
+export function getSubjectDurationLabel(level) {
+  const hours = getSequenceTotalHours(level);
+  if (hours === 11) return "Assignatura trimestral";
+  if (hours === 22) return "Assignatura bitrimestral";
+  if (hours === 33) return "Assignatura anual";
+  return null;
+}
+
+export function isValidSubjectSequenceHours(level) {
+  return VALID_SUBJECT_SEQUENCE_HOURS.includes(getSequenceTotalHours(level));
+}
+
+export function getTrimesterSequenceItems(level, trimester) {
+  const target = normalizeTrimester(trimester);
+  return (level.situations || []).flatMap(situation =>
+    getSituationTrimester(situation) === target ? (situation.activities || []) : []
+  );
 }
 
 export function isLectureItem(item) {
@@ -680,7 +715,7 @@ export function validateData(value, makeId) {
         const normalizedName = name.trim();
         const key = normalizedName.toLocaleLowerCase("ca");
         if (situationsByName.has(key)) return situationsByName.get(key);
-        const situation = { id, name: normalizedName, activities };
+        const situation = { id, name: normalizedName, trimester: null, activities };
         situationRecords.push(situation);
         situationsByName.set(key, situation);
         return situation;
@@ -696,7 +731,8 @@ export function validateData(value, makeId) {
           if (typeof situation.name === "string" && situationsByName.has(situation.name.trim().toLocaleLowerCase("ca"))) {
             throw new Error("hi ha situacions d'aprenentatge repetides en un nivell.");
           }
-          addSituation(situation.name, situation.id, situation.activities);
+          const record = addSituation(situation.name, situation.id, situation.activities);
+          if (situation.trimester !== undefined) record.trimester = normalizeTrimester(situation.trimester);
         }
       } else {
         for (const situation of storedSituations) {
@@ -747,6 +783,28 @@ export function validateData(value, makeId) {
           activitySequenceIds.add(`${subject.id}:${level.id}:${item.activityId}`);
           delete item.contributions;
         }
+      }
+      let cumulativeHours = 0;
+      const allDefaultTrimester = situationRecords.every(situation => situation.trimester === null || situation.trimester === 1);
+      const inferredFromLegacy = allDefaultTrimester &&
+        [22, 33].includes(situationRecords.reduce((total, record) =>
+          total + (record.activities || []).reduce((sum, item) => sum + Number(item.hours || 0), 0)
+        , 0));
+      for (const situation of situationRecords) {
+        if (situation.trimester === null || inferredFromLegacy) {
+          const totalHours = situationRecords.reduce((total, record) =>
+            total + (record.activities || []).reduce((sum, item) => sum + Number(item.hours || 0), 0)
+          , 0);
+          const inferredBoundary = cumulativeHours + (situation.activities || []).reduce((sum, item) => sum + Number(item.hours || 0), 0);
+          if (totalHours === 22) {
+            situation.trimester = inferredBoundary <= 11 ? 1 : 2;
+          } else if (totalHours === 33) {
+            situation.trimester = inferredBoundary <= 11 ? 1 : inferredBoundary <= 22 ? 2 : 3;
+          } else {
+            situation.trimester = 1;
+          }
+        }
+        cumulativeHours += (situation.activities || []).reduce((sum, item) => sum + Number(item.hours || 0), 0);
       }
       level.situations = situationRecords;
     }

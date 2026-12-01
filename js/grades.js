@@ -1,4 +1,4 @@
-import { getActivityOffers, getLevelOffers, getOfferingStudents, getSequenceActivities, isStudentAssociatedWithOffering } from "./data.js";
+import { getActivityOffers, getLevelOffers, getOfferingStudents, getSequenceActivities, getTrimesterSequenceItems, isStudentAssociatedWithOffering, normalizeTrimester, isLectureItem } from "./data.js";
 import { getEvaluationItems } from "./assessment.js";
 
 export const SCORE_BY_LEVEL = [null, 2.5, 5, 7.5, 10, 0, null];
@@ -263,6 +263,58 @@ export function getLevelCompetencyGrade(data, level, studentId, competencyId, su
     : 0;
   if (activityGrade !== null && dailyGrade !== null) {
     return activityGrade * (100 - normalizedDailyWeight) / 100 + dailyGrade * normalizedDailyWeight / 100;
+  }
+  return activityGrade ?? dailyGrade;
+}
+
+function getDailyAssessmentTrimester(dateValue) {
+  const month = Number(String(dateValue || "").slice(5, 7));
+  if (month >= 1 && month <= 3) return 2;
+  if (month >= 4 && month <= 6) return 3;
+  if (month >= 7 && month <= 8) return 3;
+  return 1;
+}
+
+export function getLevelCompetencyTrimesterGrade(data, level, studentId, competencyId, trimester, subjectId = null) {
+  if (subjectId && isStudentExemptFromSubject(data, studentId, subjectId)) return null;
+  const targetTrimester = normalizeTrimester(trimester);
+  let weightedScore = 0;
+  let totalContribution = 0;
+  for (const item of getTrimesterSequenceItems(level, targetTrimester).filter(item => !isLectureItem(item))) {
+    const activity = data.activities.find(record => record.id === item.activityId);
+    if (!activity) continue;
+    const contribution = getActivityCompetencyContribution(activity, competencyId) * Number(item.hours);
+    if (contribution <= 0) continue;
+    const grade = getActivityCompetencyGrade(data, studentId, activity, competencyId, subjectId);
+    if (grade !== null && grade !== undefined) {
+      weightedScore += grade * contribution;
+      totalContribution += contribution;
+    }
+  }
+  const activityGrade = totalContribution ? weightedScore / totalContribution : null;
+  if (!subjectId) return activityGrade;
+  const subject = data.subjects.find(item => item.id === subjectId);
+  if (!subject?.dailyRubric || subject.dailyRubric.weight <= 0) return activityGrade;
+  let dailyWeightedScore = 0;
+  let dailyContribution = 0;
+  for (const assessment of data.dailyAssessments.filter(item =>
+    item.subjectId === subjectId &&
+    item.studentId === studentId &&
+    !item.absent &&
+    getDailyAssessmentTrimester(item.date) === targetTrimester
+  )) {
+    for (const item of subject.dailyRubric.items || []) {
+      const contribution = Number(item.contributions?.[competencyId] || 0);
+      const levelValue = assessment.levels[item.id];
+      if (contribution <= 0 || !SCORE_BY_LEVEL[levelValue]) continue;
+      dailyWeightedScore += SCORE_BY_LEVEL[levelValue] * contribution;
+      dailyContribution += contribution;
+    }
+  }
+  const dailyGrade = dailyContribution ? dailyWeightedScore / dailyContribution : null;
+  const dailyWeight = Number(subject.dailyRubric.weight || 0);
+  if (activityGrade !== null && dailyGrade !== null) {
+    return activityGrade * (100 - dailyWeight) / 100 + dailyGrade * dailyWeight / 100;
   }
   return activityGrade ?? dailyGrade;
 }

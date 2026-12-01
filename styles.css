@@ -366,10 +366,18 @@ h1 { margin-bottom: 7px; font: 700 27px "Manrope", sans-serif; letter-spacing: -
 .subject-sequence-table th, .subject-sequence-table td { min-width: 70px; }
 .subject-sequence-table th:nth-child(2), .subject-sequence-table td:nth-child(2) { min-width: 180px; }
 .subject-sequence-table th:nth-child(3), .subject-sequence-table td:nth-child(3) { min-width: 210px; }
-.subject-sequence-table th:nth-child(5), .subject-sequence-table td:nth-child(5) { min-width: 250px; }
-.subject-sequence-table td:nth-child(5) .badge { margin: 2px; white-space: normal; }
+.subject-sequence-table .sequence-trimester-separator td { height: 28px; padding-top: 4px; padding-bottom: 4px; background: var(--surface-muted); border-top: 2px solid var(--line-strong); border-bottom: 1px solid var(--line-strong); }
+.subject-sequence-table .sequence-trimester-separator td strong { color: var(--ink); }
+.subject-sequence-table .sequence-trimester-hours { display: table-cell !important; align-items: center; color: var(--ink) !important; font-size: 11px; white-space: nowrap; }
+.subject-sequence-table .sequence-trimester-hours b { font-size: 11px; }
 .subject-sequence-table tfoot th { border-bottom: 0; color: var(--ink); font-size: 10px; }
 .sequence-situation-list { display: grid; gap: 16px; }
+.trimester-separator { display:flex; align-items:center; justify-content:space-between; margin: 8px 0 -8px; padding: 9px 12px; border-radius:8px; border:1px solid var(--line-strong); background:var(--surface-muted); color:var(--ink); }
+.trimester-separator strong { font-size:11px; }
+.trimester-separator span { color:var(--muted); font-size:10px; }
+.trimester-separator .trimester-hours-warning,
+.subject-sequence-table .sequence-trimester-warning { display:inline-flex; align-items:center; margin-right:6px; color:#b87900; vertical-align:middle; }
+.warning-banner { margin:12px 0; padding:10px 12px; border:1px solid #d89b36; border-radius:8px; background:#fff5d6; color:#6d4b00; font-size:11px; }
 .sequence-situation { padding: 18px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); }
 .sequence-situation-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 14px; margin-bottom: 14px; }
 .sequence-situation-heading h2 { margin: 5px 0 0; color: var(--ink); font: 700 15px "Manrope", sans-serif; }

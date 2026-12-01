@@ -1,7 +1,8 @@
 import {
   clone, DAILY_FOLLOWUP_CRITERIA, getActivityOffers, getLevelOffers,
   getOfferingStudents, getSequenceActivities, getSequenceItems, getStudentEnrollment,
-  STUDENT_ADAPTATIONS, validateData as validateStoredData, canTeacherEditSubjectRubric, canTeacherGradeEvidence
+  STUDENT_ADAPTATIONS, validateData as validateStoredData, canTeacherEditSubjectRubric, canTeacherGradeEvidence,
+  normalizeTrimester, getSequenceTotalHours, getSubjectDurationLabel, isValidSubjectSequenceHours
 } from "./js/data.js";
 import { data, state, setData } from "./js/state.js";
 import {
@@ -406,6 +407,7 @@ function subjectSequenceItem(index, item = null, kind = item?.kind === "lecture"
 
 function subjectSequenceSituation(index, situation = null) {
   const activities = situation?.activities || [];
+  const trimester = normalizeTrimester(situation?.trimester);
   return `<section class="subject-sequence-situation" data-reorder-item>
     <div class="subject-sequence-situation-heading"><strong><span class="reorder-handle" data-reorder-handle aria-hidden="true" title="Arrossega per reordenar">⠿</span> <span data-situation-label>Situació d'aprenentatge ${index + 1}</span></strong><div>
       <button class="text-button" type="button" data-move-situation="-1" aria-label="Mou situació amunt">${icon("nav-arrow-up")}</button>
@@ -413,7 +415,10 @@ function subjectSequenceSituation(index, situation = null) {
       <button class="text-button danger-text" type="button" data-remove-situation>${icon("trash")} Elimina situació</button>
     </div></div>
     <input type="hidden" name="sequenceSituationId" value="${escapeHtml(situation?.id || "")}">
-    <div class="field"><label>Nom de la situació d'aprenentatge</label><input name="sequenceSituationName" type="text" maxlength="100" value="${escapeHtml(situation?.name || `Situació d'aprenentatge ${index + 1}`)}" required></div>
+    <div class="form-grid">
+      <div class="field"><label>Nom de la situació d'aprenentatge</label><input name="sequenceSituationName" type="text" maxlength="100" value="${escapeHtml(situation?.name || `Situació d'aprenentatge ${index + 1}`)}" required></div>
+      <div class="field"><label>Trimestre</label><select name="sequenceSituationTrimester" required><option value="1" ${trimester === 1 ? "selected" : ""}>1r trimestre</option><option value="2" ${trimester === 2 ? "selected" : ""}>2n trimestre</option><option value="3" ${trimester === 3 ? "selected" : ""}>3r trimestre</option></select></div>
+    </div>
     <div class="subject-sequence-activities">${activities.map((item, activityIndex) => subjectSequenceItem(activityIndex, item)).join("")}</div>
     <div class="sequence-add-buttons"><button class="button" type="button" data-add-situation-sequence-item ${data.activities.length ? "" : "disabled"}>${icon("plus")} Afegeix activitat a la situació</button><button class="button" type="button" data-add-situation-lecture-item>${icon("plus")} Afegeix classe a la situació</button></div>
   </section>`;
@@ -471,10 +476,17 @@ function openLevelDialog(levelId = null) {
   const selectedCompetencyIds = level?.competencyIds || data.competencies.map(competency => competency.id);
   const competencyFields = levelCompetencyFields(selectedCompetencyIds);
   const situations = level?.situations || [];
+  const sequenceDuration = level ? getSequenceTotalHours(level) : 0;
+  const durationWarning = level && !isValidSubjectSequenceHours(level)
+    ? `<div class="warning-banner">Falten definicions de durada: aquesta seqüència suma ${sequenceDuration.toLocaleString("ca-ES")} h. Els valors possibles són 11 h (trimestral), 22 h (bitrimestral) i 33 h (anual). Pots desar igualment i corregir-ho després.</div>`
+    : level
+      ? `<span class="field-hint">${escapeHtml(getSubjectDurationLabel(level))}: ${sequenceDuration.toLocaleString("ca-ES")} h</span>`
+      : "";
   openDialog(level ? "Edita el nivell" : "Afegeix un nivell", "Defineix la planificació programativa i la seqüència d'activitats sense vincular-la a grups d'alumnes.", `<div class="form-grid">
     <div class="field full"><label for="level-name">Nivell educatiu</label><select id="level-name" name="name" required>${educationalLevelOptions(level?.name || "").replace('<option value="">Sense nivell</option>', '<option value="">Tria un nivell</option>')}</select></div>
     <div class="field full"><label>Competències avaluades en aquest nivell</label><div id="level-competencies">${competencyFields}</div><span class="field-hint">Les contribucions del nivell es calculen a partir de les evidències de cada activitat.</span></div>
   </div>
+  ${durationWarning}
   <div class="panel-heading subject-form-heading"><div><h3 class="section-title">Seqüència per situacions d'aprenentatge</h3><span class="section-caption">Arrossega les nanses o fes servir les fletxes per ordenar les situacions i els seus elements. Les hores en ponderen les contribucions.</span></div></div>
   <div id="subject-sequence-list" class="subject-sequence-list">${situations.map((situation, index) => subjectSequenceSituation(index, situation)).join("")}</div>
   <button class="button" type="button" data-add-sequence-situation>${icon("plus")} Afegeix situació d'aprenentatge</button>
@@ -563,7 +575,7 @@ function getSelectedSequenceLevel() {
 
 function openLearningSituationDialog() {
   if (!getSelectedSequenceLevel()) return;
-  openDialog("Afegeix una situació d'aprenentatge", "Crea un espai per organitzar-hi les activitats de la seqüència.", `<div class="field"><label for="learning-situation-name">Nom de la situació</label><input id="learning-situation-name" name="name" required maxlength="100" placeholder="Ex.: Disseny d'una solució sostenible"></div>`, "Afegeix situació");
+  openDialog("Afegeix una situació d'aprenentatge", "Crea un espai per organitzar-hi les activitats de la seqüència i assigna-la a un trimestre.", `<div class="form-grid"><div class="field full"><label for="learning-situation-name">Nom de la situació</label><input id="learning-situation-name" name="name" required maxlength="100" placeholder="Ex.: Disseny d'una solució sostenible"></div><div class="field full"><label for="learning-situation-trimester">Trimestre</label><select id="learning-situation-trimester" name="trimester" required><option value="1">1r trimestre</option><option value="2">2n trimestre</option><option value="3">3r trimestre</option></select></div></div>`, "Afegeix situació");
   dialogForm.dataset.formType = "learning-situation";
   dialogForm.dataset.recordId = state.selectedLevelId;
 }
@@ -1642,6 +1654,7 @@ dialogForm.addEventListener("submit", event => {
       return;
     }
     const name = String(formData.get("name") || "").trim();
+    const trimester = normalizeTrimester(formData.get("trimester"));
     if (!name || name.length > 100) {
       showToast("Escriu un nom de situació d'aprenentatge de fins a 100 caràcters.", true);
       return;
@@ -1650,7 +1663,7 @@ dialogForm.addEventListener("submit", event => {
       showToast("Ja existeix una situació d'aprenentatge amb aquest nom en aquest nivell.", true);
       return;
     }
-    level.situations.push({ id: makeId("sit"), name, activities: [] });
+    level.situations.push({ id: makeId("sit"), name, trimester, activities: [] });
     state.currentView = "subjects";
     state.selectedSequence = true;
   }
@@ -2004,6 +2017,7 @@ dialogForm.addEventListener("submit", event => {
     const situations = [...dialogContent.querySelectorAll(".subject-sequence-situation")].map(situationElement => ({
       requestedId: situationElement.querySelector('[name="sequenceSituationId"]').value,
       name: situationElement.querySelector('[name="sequenceSituationName"]').value.trim(),
+      trimester: normalizeTrimester(situationElement.querySelector('[name="sequenceSituationTrimester"]').value),
       activities: [...situationElement.querySelectorAll(".subject-sequence-item")].map(sequenceItem => ({
         requestedId: sequenceItem.querySelector('[name="sequenceItemId"]').value,
         kind: sequenceItem.dataset.sequenceKind,
@@ -2031,6 +2045,7 @@ dialogForm.addEventListener("submit", event => {
       return {
         id: existing?.id || makeId("sit"),
         name: situation.name,
+        trimester: situation.trimester,
         activities: situation.activities.map(item => {
           const existingItem = existingItems.get(item.requestedId);
           const id = existingItem?.id || makeId("seq");
@@ -2043,6 +2058,10 @@ dialogForm.addEventListener("submit", event => {
     const updatedLevel = { id: level?.id || makeId("niv"), name, competencyIds, situations: updatedSituations };
     if (level) Object.assign(level, updatedLevel);
     else subject.levels.push(updatedLevel);
+    const totalHours = getSequenceTotalHours(updatedLevel);
+    if (!isValidSubjectSequenceHours(updatedLevel)) {
+      showToast(`Falta definir la durada de l'assigatura: ${totalHours.toLocaleString("ca-ES")} h. Els valors vàlids són 11 h (trimestral), 22 h (bitrimestral) i 33 h (anual).`, true);
+    }
     state.selectedLevelId = updatedLevel.id;
     state.currentView = "subjects";
     state.selectedSequence = formType === "edit-level" && dialogForm.dataset.returnToSequence === "true";
