@@ -93,6 +93,24 @@ export function isNonAssessedActivity(activity) {
   return !getEvaluationItems(activity).length;
 }
 
+function isRecoveryActivity(activity) {
+  return activity?.type === "Recuperació / millora";
+}
+
+function getRecoveryCompetencyGrade(data, level, studentId, competencyId, subjectId, target, trimester = null) {
+  const sequenceItems = target === "course"
+    ? getSequenceActivities(level)
+    : getTrimesterSequenceItems(level, trimester).filter(item => !isLectureItem(item));
+  let recoveryGrade = null;
+  for (const item of sequenceItems) {
+    const activity = data.activities.find(record => record.id === item.activityId);
+    if (!isRecoveryActivity(activity) || (activity.recoveryTarget || "trimester") !== target) continue;
+    const grade = getActivityCompetencyGrade(data, studentId, activity, competencyId, subjectId);
+    if (grade !== null) recoveryGrade = grade;
+  }
+  return recoveryGrade;
+}
+
 export function isEvidenceDiscarded(assessment, evidenceId) {
   return Array.isArray(assessment?.discardedEvidenceIds) &&
     assessment.discardedEvidenceIds.includes(evidenceId);
@@ -244,7 +262,7 @@ export function getLevelCompetencyGrade(data, level, studentId, competencyId, su
   let totalContribution = 0;
   for (const item of getSequenceActivities(level)) {
     const activity = data.activities.find(record => record.id === item.activityId);
-    if (!activity) continue;
+    if (!activity || isRecoveryActivity(activity)) continue;
     const contribution = getActivityCompetencyContribution(activity, competencyId) * Number(item.hours);
     if (contribution <= 0) continue;
     const grade = getActivityCompetencyGrade(data, studentId, activity, competencyId, subjectId);
@@ -255,16 +273,20 @@ export function getLevelCompetencyGrade(data, level, studentId, competencyId, su
   }
   const activityGrade = totalContribution ? weightedScore / totalContribution : null;
   const dailyGrade = subjectId ? getSubjectDailyCompetencyGrade(data, subjectId, studentId, competencyId) : null;
-  if (!subjectId) return activityGrade;
-  const subject = data.subjects.find(item => item.id === subjectId);
-  const dailyWeight = subject?.dailyRubric?.weight;
-  const normalizedDailyWeight = Number.isFinite(Number(dailyWeight))
-    ? Math.max(0, Math.min(100, Number(dailyWeight)))
-    : 0;
-  if (activityGrade !== null && dailyGrade !== null) {
-    return activityGrade * (100 - normalizedDailyWeight) / 100 + dailyGrade * normalizedDailyWeight / 100;
+  let grade = activityGrade;
+  if (subjectId) {
+    const subject = data.subjects.find(item => item.id === subjectId);
+    const dailyWeight = subject?.dailyRubric?.weight;
+    const normalizedDailyWeight = Number.isFinite(Number(dailyWeight))
+      ? Math.max(0, Math.min(100, Number(dailyWeight)))
+      : 0;
+    if (activityGrade !== null && dailyGrade !== null) {
+      grade = activityGrade * (100 - normalizedDailyWeight) / 100 + dailyGrade * normalizedDailyWeight / 100;
+    } else {
+      grade = activityGrade ?? dailyGrade;
+    }
   }
-  return activityGrade ?? dailyGrade;
+  return getRecoveryCompetencyGrade(data, level, studentId, competencyId, subjectId, "course") ?? grade;
 }
 
 function getDailyAssessmentTrimester(dateValue) {
@@ -282,7 +304,7 @@ export function getLevelCompetencyTrimesterGrade(data, level, studentId, compete
   let totalContribution = 0;
   for (const item of getTrimesterSequenceItems(level, targetTrimester).filter(item => !isLectureItem(item))) {
     const activity = data.activities.find(record => record.id === item.activityId);
-    if (!activity) continue;
+    if (!activity || isRecoveryActivity(activity)) continue;
     const contribution = getActivityCompetencyContribution(activity, competencyId) * Number(item.hours);
     if (contribution <= 0) continue;
     const grade = getActivityCompetencyGrade(data, studentId, activity, competencyId, subjectId);
@@ -292,31 +314,36 @@ export function getLevelCompetencyTrimesterGrade(data, level, studentId, compete
     }
   }
   const activityGrade = totalContribution ? weightedScore / totalContribution : null;
-  if (!subjectId) return activityGrade;
-  const subject = data.subjects.find(item => item.id === subjectId);
-  if (!subject?.dailyRubric || subject.dailyRubric.weight <= 0) return activityGrade;
-  let dailyWeightedScore = 0;
-  let dailyContribution = 0;
-  for (const assessment of data.dailyAssessments.filter(item =>
-    item.subjectId === subjectId &&
-    item.studentId === studentId &&
-    !item.absent &&
-    getDailyAssessmentTrimester(item.date) === targetTrimester
-  )) {
-    for (const item of subject.dailyRubric.items || []) {
-      const contribution = Number(item.contributions?.[competencyId] || 0);
-      const levelValue = assessment.levels[item.id];
-      if (contribution <= 0 || !SCORE_BY_LEVEL[levelValue]) continue;
-      dailyWeightedScore += SCORE_BY_LEVEL[levelValue] * contribution;
-      dailyContribution += contribution;
+  let grade = activityGrade;
+  if (subjectId) {
+    const subject = data.subjects.find(item => item.id === subjectId);
+    if (subject?.dailyRubric && subject.dailyRubric.weight > 0) {
+      let dailyWeightedScore = 0;
+      let dailyContribution = 0;
+      for (const assessment of data.dailyAssessments.filter(item =>
+        item.subjectId === subjectId &&
+        item.studentId === studentId &&
+        !item.absent &&
+        getDailyAssessmentTrimester(item.date) === targetTrimester
+      )) {
+        for (const item of subject.dailyRubric.items || []) {
+          const contribution = Number(item.contributions?.[competencyId] || 0);
+          const levelValue = assessment.levels[item.id];
+          if (contribution <= 0 || !SCORE_BY_LEVEL[levelValue]) continue;
+          dailyWeightedScore += SCORE_BY_LEVEL[levelValue] * contribution;
+          dailyContribution += contribution;
+        }
+      }
+      const dailyGrade = dailyContribution ? dailyWeightedScore / dailyContribution : null;
+      const dailyWeight = Number(subject.dailyRubric.weight || 0);
+      if (activityGrade !== null && dailyGrade !== null) {
+        grade = activityGrade * (100 - dailyWeight) / 100 + dailyGrade * dailyWeight / 100;
+      } else {
+        grade = activityGrade ?? dailyGrade;
+      }
     }
   }
-  const dailyGrade = dailyContribution ? dailyWeightedScore / dailyContribution : null;
-  const dailyWeight = Number(subject.dailyRubric.weight || 0);
-  if (activityGrade !== null && dailyGrade !== null) {
-    return activityGrade * (100 - dailyWeight) / 100 + dailyGrade * dailyWeight / 100;
-  }
-  return activityGrade ?? dailyGrade;
+  return getRecoveryCompetencyGrade(data, level, studentId, competencyId, subjectId, "trimester", targetTrimester) ?? grade;
 }
 
 export function getLevelCompetencyAssessmentProgress(data, level, studentId, competencyId, subjectId) {

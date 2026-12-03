@@ -23,7 +23,9 @@ import {
 } from "./grades.js";
 import { escapeHtml, icon, formatDate, formatGrade, formatGradeWithCode, gradeColorClass, gradeValue, gradeWidth, gradeBadge } from "./formatting.js";
 import { getActivityStudentReportMarkup } from "./activity-report.js";
-import { getEvaluationConfig, getEvaluationItems, getEvaluationType, getQuestionFormat } from "./assessment.js";
+import {
+  getEvaluationConfig, getEvaluationItems, getQuestionFormat, isQuestionBasedEvaluation
+} from "./assessment.js";
 
 const content = document.querySelector("#app-content");
 let activityTableResizeObserver;
@@ -832,7 +834,7 @@ function renderActivities() {
       const nonAssessed = isNonAssessedActivity(activity);
       const metric = (label, value, width, detail = "", colorClass = "") => `<div class="activity-metric"><div class="activity-metric-heading"><span>${label}</span><strong class="${colorClass}">${value}</strong></div><div class="progress-track"><div class="progress-fill ${colorClass}" style="width:${width}%"></div></div>${detail ? `<span class="activity-metric-detail">${detail}</span>` : ""}</div>`;
       return `<article class="activity-card" data-open-activity="${escapeHtml(activity.id)}" tabindex="0" role="button" aria-label="Obre l'element avaluable ${escapeHtml(activity.title)}">
-        <div class="activity-card-main">${icon(activity.type === "Prova" ? "clipboard-check" : "notes", "activity-icon")}<div class="activity-info"><strong>${escapeHtml(activity.title)} <span class="badge activity-type ${activity.type === "Prova" ? "gold" : ""}">${escapeHtml(activity.type)}</span></strong><span>${formatDate(activity.date)} · ${nonAssessed ? "No avaluable" : `${getEvaluationItems(activity).length} ${getEvaluationConfig(activity).itemLabelPlural}`} · ${offerings.length} ofertes vigents</span></div></div>
+        <div class="activity-card-main">${icon(isQuestionBasedEvaluation(activity) ? "clipboard-check" : "notes", "activity-icon")}<div class="activity-info"><strong>${escapeHtml(activity.title)} <span class="badge activity-type ${isQuestionBasedEvaluation(activity) ? "gold" : ""}">${escapeHtml(activity.type)}</span></strong><span>${formatDate(activity.date)} · ${nonAssessed ? "No avaluable" : `${getEvaluationItems(activity).length} ${getEvaluationConfig(activity).itemLabelPlural}`} · ${offerings.length} ofertes vigents</span></div></div>
         ${nonAssessed ? '<div class="activity-metrics"><span class="activity-metric-detail">Activitat no avaluativa: no genera qualificacions.</span></div>' : `<div class="activity-metrics">${metric("Mitjana", formatGradeWithCode(average), gradeWidth(average), offerings.length > 1 ? "Tria una oferta per veure les notes" : "", gradeColorClass(average))}${metric("Aprovats", passRate === null ? "—" : `${Math.round(passRate)}%`, passRate || 0, passRate === null ? "Sense avaluacions" : "De l'alumnat avaluat")}${metric("Avaluats", evaluatedRate === null ? "—" : `${Math.round(evaluatedRate)}%`, evaluatedRate || 0, `${grades.length}/${eligibleStudents.length} alumnes de les ofertes vigents`)}</div>`}
       </article>`;
     }).join("")}</div>` : emptyState("Encara no hi ha elements avaluatius", "Crea una activitat amb evidències o una prova amb preguntes vinculades a competències.", "create-activity", "Crea element avaluable")}`;
@@ -1006,7 +1008,7 @@ function renderActivityDetail() {
   if (!activity) { state.selectedActivityId = null; renderActivities(); return; }
   const evaluationItems = getEvaluationItems(activity);
   const evaluationConfig = getEvaluationConfig(activity);
-  const isTest = getEvaluationType(activity) === "Prova";
+  const isTest = isQuestionBasedEvaluation(activity);
   const selectedLevel = data.subjects
     .find(subject => subject.id === state.selectedSubjectId)
     ?.levels.find(level => level.id === state.selectedLevelId);
@@ -1202,7 +1204,7 @@ export function renderActivityRubric() {
     renderActivities();
     return;
   }
-  const isTest = getEvaluationType(activity) === "Prova";
+  const isTest = isQuestionBasedEvaluation(activity);
   const config = getEvaluationConfig(activity);
   const items = getEvaluationItems(activity);
   const evidenceRows = items.map((evidence, index) => activityRubricEvidenceRowMarkup(index, evidence, evidence.id, isTest)).join("");

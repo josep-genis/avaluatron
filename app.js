@@ -24,7 +24,9 @@ import { planDailyImport } from "./js/daily-csv.js";
 import { withoutUnmodifiedBank, getBankCompetency, isBankCompetency } from "./js/competency-bank.js";
 import { openActivityReport, openActivityGroupReports, openGroupAssessmentForms } from "./js/activity-report.js";
 import { exportActivityReportsBatch } from "./js/activity-batch-report.js";
-import { convertEvaluationItems, getEvaluationConfig, getEvaluationItems } from "./js/assessment.js";
+import {
+  convertEvaluationItems, getEvaluationConfig, getEvaluationItems, isQuestionBasedEvaluation
+} from "./js/assessment.js";
 import { initializeNavigation, syncNavigation } from "./js/navigation.js";
 import { createCloud } from "./js/cloud.js";
 import { enableReordering } from "./js/reorder.js";
@@ -748,12 +750,13 @@ function openActivityDialog(activityId = null) {
     return;
   }
   const editing = Boolean(activity);
-  const typeOptions = ["Activitat", "Prova"];
+  const typeOptions = ["Activitat", "Prova", "Recuperació / millora"];
   if (activity && !typeOptions.includes(activity.type)) typeOptions.push(activity.type);
   openDialog(editing ? "Edita l'element avaluable" : "Crea un element avaluable", editing ? "Actualitza les dades bàsiques. En canviar el tipus, es conserva la correspondència entre els ítems i les qualificacions." : "Defineix una activitat o una prova per incorporar-la a la programació.", `<div class="form-grid">
     <div class="field full"><label for="activity-title">Nom de l'element</label><input id="activity-title" name="title" required maxlength="140" placeholder="Ex.: Projecte de sostenibilitat o prova del tema 1" value="${escapeHtml(activity?.title || "")}"></div>
     <div class="field"><label for="activity-type">Tipus d'element avaluable</label><select id="activity-type" name="type">${typeOptions.map(type => `<option ${activity?.type === type ? "selected" : ""}>${escapeHtml(type)}</option>`).join("")}</select></div>
     <div class="field"><label for="activity-date">Data (opcional)</label><input id="activity-date" name="date" type="date" value="${escapeHtml(activity?.date || "")}"></div>
+    <div class="field full" id="activity-recovery-fields" ${activity?.type === "Recuperació / millora" ? "" : "hidden"}><label for="activity-recovery-target">Àmbit que substitueix</label><select id="activity-recovery-target" name="recoveryTarget" ${activity?.type === "Recuperació / millora" ? "" : "disabled"}><option value="trimester" ${activity?.recoveryTarget !== "course" ? "selected" : ""}>Trimestre on es programa</option><option value="course" ${activity?.recoveryTarget === "course" ? "selected" : ""}>Curs complet</option></select><span class="section-caption">La qualificació d’aquesta prova substituirà la del trimestre o curs seleccionat.</span></div>
     <div class="field full"><label class="checkbox-option"><input type="checkbox" name="isGroup" ${activity?.isGroup ? "checked" : ""}> Activitat en grup (permet crear agrupaments d'alumnes)</label></div>
   </div>`, editing ? "Desa els canvis" : "Crea element");
   dialogForm.dataset.formType = editing ? "edit-activity" : "activity";
@@ -1488,7 +1491,7 @@ document.addEventListener("click", event => {
   if (event.target.closest("[data-add-rubric-evidence]")) {
     const body = document.querySelector("#activity-rubric-form tbody");
     const form = document.querySelector("#activity-rubric-form");
-    const isTest = form.dataset.itemType === "Prova";
+    const isTest = isQuestionBasedEvaluation({ type: form.dataset.itemType });
     body.querySelector(".rubric-empty-row")?.remove();
     const index = body.querySelectorAll("[data-rubric-evidence-row]").length;
     const evidenceId = makeId("ev");
@@ -1526,7 +1529,7 @@ document.addEventListener("click", event => {
     document.querySelectorAll("#activity-rubric-form [data-rubric-adapted-row]")
       .forEach(row => { if (row.dataset.evidenceId === evidenceId) row.remove(); });
     if (!body.querySelector("[data-rubric-evidence-row]")) {
-      const isTest = document.querySelector("#activity-rubric-form").dataset.itemType === "Prova";
+      const isTest = isQuestionBasedEvaluation({ type: document.querySelector("#activity-rubric-form").dataset.itemType });
       const config = getEvaluationConfig({ type: isTest ? "Prova" : "Activitat" });
       body.innerHTML = `<tr class="rubric-empty-row"><td colspan="${isTest ? 3 : 6}">Encara no hi ha ${config.itemLabelPlural}. Afegeix-ne una per començar el ${config.editorLabel}.</td></tr>`;
     }
@@ -1544,7 +1547,7 @@ document.addEventListener("click", event => {
         showToast("Selecciona una competència vàlida per afegir-la a l'evidència.", true);
         return;
       }
-      const isTest = document.querySelector("#activity-rubric-form").dataset.itemType === "Prova";
+      const isTest = isQuestionBasedEvaluation({ type: document.querySelector("#activity-rubric-form").dataset.itemType });
       const evidence = { name: evidenceRow.querySelector('[name="rubricEvidenceName"]').value || (isTest ? "pregunta" : "evidència") };
       evidenceRow.querySelector("[data-rubric-competencies]").insertAdjacentHTML("beforeend", activityRubricCompetencyMarkup(evidence, competency, 100));
     } else {
@@ -1573,7 +1576,7 @@ function listMoveBefore(item, reference) {
 }
 
 function updateReorderLabels(list) {
-  const isTest = list.closest("#activity-rubric-form")?.dataset.itemType === "Prova";
+  const isTest = isQuestionBasedEvaluation({ type: list.closest("#activity-rubric-form")?.dataset.itemType });
   [...list.children].forEach((item, index) => {
     if (item.matches(".subject-sequence-situation")) {
       item.querySelector("[data-situation-label]").textContent = `Situació d'aprenentatge ${index + 1}`;
@@ -1592,6 +1595,14 @@ enableReordering(document, list => {
 });
 
 dialogContent.addEventListener("change", event => {
+  if (event.target.id === "activity-type") {
+    const recoveryFields = dialogContent.querySelector("#activity-recovery-fields");
+    const recoveryTarget = dialogContent.querySelector("#activity-recovery-target");
+    const isRecovery = event.target.value === "Recuperació / millora";
+    recoveryFields.hidden = !isRecovery;
+    recoveryTarget.disabled = !isRecovery;
+    return;
+  }
   if (event.target.name === "adaptations") {
     const methodological = dialogContent.querySelector('[name="adaptations"][value="methodological"]');
     const curricular = dialogContent.querySelector('[name="adaptations"][value="curricular"]');
@@ -2090,8 +2101,11 @@ dialogForm.addEventListener("submit", event => {
       isGroup: formData.get("isGroup") === "on",
       groups: activity?.groups || [],
       groupGrading: activity?.groupGrading || "individual",
-      [type === "Prova" ? "questions" : "evidences"]: activity ? getEvaluationItems(activity) : []
+      [getEvaluationConfig({ type }).itemCollection]: activity ? getEvaluationItems(activity) : []
     };
+    if (type === "Recuperació / millora") {
+      updatedActivity.recoveryTarget = String(formData.get("recoveryTarget") || "trimester");
+    }
     if (activity) Object.assign(activity, updatedActivity);
     else data.activities.push(updatedActivity);
     state.selectedActivityId = activityId;
@@ -2141,7 +2155,7 @@ content.addEventListener("submit", event => {
       showToast("No tens permisos per editar la rúbrica d'aquesta assignatura.", true);
       return;
     }
-    const isTest = activity.type === "Prova";
+    const isTest = isQuestionBasedEvaluation(activity);
     const evidenceRows = [...rubricForm.querySelectorAll("[data-rubric-evidence-row]")];
     const evidenceItems = evidenceRows.map(row => {
       const contributions = Object.fromEntries([...row.querySelectorAll("[data-rubric-competency-row]")].map(competencyRow => [

@@ -6,7 +6,9 @@ import {
   getEvidenceActivityWeight, isStudentExemptFromActivity, isStudentExemptFromSubjectForActivity
 } from "./grades.js";
 import { escapeHtml, formatDate, gradeAbbreviation } from "./formatting.js";
-import { getEvaluationConfig, getEvaluationItems, getQuestionFormat } from "./assessment.js";
+import {
+  getEvaluationConfig, getEvaluationItems, getQuestionFormat, isQuestionBasedEvaluation
+} from "./assessment.js";
 
 const DELIMITERS = { csv: ";", tsv: "\t" };
 
@@ -76,7 +78,7 @@ export function exportActivityTable(format) {
       level === "DESCARTADA" ? "Descartada"
         : level === NOT_SUBMITTED_LEVEL ? NOT_SUBMITTED_LABEL
         : level === null ? ""
-        : activity.type === "Prova" && getQuestionFormat(items[index]) === "test"
+        : isQuestionBasedEvaluation(activity) && getQuestionFormat(items[index]) === "test"
           ? level === 4 ? "AE" : level === 3 ? "AN" : level === 2 ? "AS" : level === 1 ? "NA" : level
           : level),
       ...levels.map(level => level === null || level === "DESCARTADA" ? "" : formatNumber(SCORE_BY_LEVEL[level])),
@@ -124,14 +126,14 @@ export function exportActivityRubricTable(format) {
   const items = getEvaluationItems(activity);
   const config = getEvaluationConfig(activity);
   if (!items.length) return { ok: false, message: `Aquest element no té ${config.itemLabelPlural} per exportar.` };
-  const adaptations = activity.type === "Prova" ? [] : Object.entries(STUDENT_ADAPTATIONS).filter(([adaptation]) =>
+  const adaptations = isQuestionBasedEvaluation(activity) ? [] : Object.entries(STUDENT_ADAPTATIONS).filter(([adaptation]) =>
     items.some(evidence => Object.keys(activity.adaptedDescriptors?.[adaptation]?.[evidence.id] || {}).length)
   );
   const adaptedHeaders = adaptations.flatMap(([, label]) =>
     ["NA", "AS", "AN", "AE"].map(level => `${label} · ${level}`)
   );
 
-  const header = activity.type === "Prova"
+  const header = isQuestionBasedEvaluation(activity)
     ? ["Pregunta", "Tipus", "Pes de la pregunta (%)", "Competències i pesos", "Solucionari"]
     : ["Evidència", "Pes en l'activitat (%)", "Competències i pesos",
       ...LEVEL_LABELS.slice(1).map((_, index) => `${["NA", "AS", "AN", "AE"][index]} · ${formatNumber(SCORE_BY_LEVEL[index + 1])}/10`),
@@ -141,7 +143,7 @@ export function exportActivityRubricTable(format) {
       const competency = data.competencies.find(item => item.id === competencyId);
       return competency ? `${competency.name} (${Number(weight)}%)` : "";
     }).filter(Boolean).join(" · ");
-    return activity.type === "Prova"
+    return isQuestionBasedEvaluation(activity)
       ? [evidence.name, getQuestionFormat(evidence) === "test" ? "Test" : "Desenvolupament", getEvidenceActivityWeight(evidence), contributions, evidence.answerKey || ""]
       : [evidence.name, getEvidenceActivityWeight(evidence), contributions,
         ...["1", "2", "3", "4"].map(level => evidence.descriptors?.[level] || ""),
@@ -158,7 +160,7 @@ export function openActivityRubricReport() {
   if (!activity) return false;
   const items = getEvaluationItems(activity);
   if (!items.length) return false;
-  const adaptations = activity.type === "Prova" ? [] : Object.entries(STUDENT_ADAPTATIONS).filter(([adaptation]) =>
+  const adaptations = isQuestionBasedEvaluation(activity) ? [] : Object.entries(STUDENT_ADAPTATIONS).filter(([adaptation]) =>
     items.some(evidence => Object.keys(activity.adaptedDescriptors?.[adaptation]?.[evidence.id] || {}).length)
   );
 
@@ -167,14 +169,14 @@ export function openActivityRubricReport() {
       const competency = data.competencies.find(item => item.id === competencyId);
       return competency ? `${escapeHtml(competency.name)} (${Number(weight)}%)` : "";
     }).filter(Boolean).join("<br>");
-    const achievement = activity.type === "Prova"
+    const achievement = isQuestionBasedEvaluation(activity)
       ? `<td>${escapeHtml(evidence.answerKey || "—").replaceAll("\n", "<br>")}</td>`
       : ["1", "2", "3", "4"].map(level =>
         `<td>${escapeHtml(evidence.descriptors?.[level] || "—").replaceAll("\n", "<br>")}</td>`
       ).join("");
     return `<tr><td><strong>${escapeHtml(evidence.name)}</strong></td><td>${getEvidenceActivityWeight(evidence)}%</td><td>${contributions || "Sense competències vinculades"}</td>${achievement}</tr>`;
   }).join("");
-  const achievementHeaders = activity.type === "Prova"
+  const achievementHeaders = isQuestionBasedEvaluation(activity)
     ? "<th>Solucionari</th>"
     : `<th>NA · ${formatNumber(SCORE_BY_LEVEL[1])}</th><th>AS · ${formatNumber(SCORE_BY_LEVEL[2])}</th><th>AN · ${formatNumber(SCORE_BY_LEVEL[3])}</th><th>AE · ${formatNumber(SCORE_BY_LEVEL[4])}</th>`;
   const adaptedSections = adaptations.map(([adaptation, label]) => {
@@ -185,10 +187,10 @@ export function openActivityRubricReport() {
   }).join("");
   const config = getEvaluationConfig(activity);
   const report = `<article class="report-page">
-    <header class="report-header"><div><p class="report-eyebrow">${escapeHtml(config.editorLabel)} de ${activity.type === "Prova" ? "la prova" : "l’activitat"}</p><h1>${escapeHtml(activity.title)}</h1></div><span class="report-type">${escapeHtml(activity.type)}</span></header>
+    <header class="report-header"><div><p class="report-eyebrow">${escapeHtml(config.editorLabel)} de ${isQuestionBasedEvaluation(activity) ? "la prova" : "l’activitat"}</p><h1>${escapeHtml(activity.title)}</h1></div><span class="report-type">${escapeHtml(activity.type)}</span></header>
     <div class="report-student"><div><span>Data</span><strong>${escapeHtml(formatDate(activity.date))}</strong></div><div><span>${escapeHtml(config.itemLabelPlural)}</span><strong>${items.length}</strong></div><div><span>Pes total</span><strong>${items.reduce((total, evidence) => total + getEvidenceActivityWeight(evidence), 0)}%</strong></div></div>
-    <section class="report-evidence"><h2>${activity.type === "Prova" ? "Preguntes i solucionari" : "Evidències i criteris d'avaluació"}</h2><p>El pes de cada ${escapeHtml(config.itemLabel)} és la suma dels pesos assignats a les competències.</p>
-      <table><thead><tr><th>${activity.type === "Prova" ? "Pregunta" : "Evidència"}</th><th>Pes</th><th>Competències</th>${achievementHeaders}</tr></thead><tbody>${evidenceRows}</tbody></table>
+    <section class="report-evidence"><h2>${isQuestionBasedEvaluation(activity) ? "Preguntes i solucionari" : "Evidències i criteris d'avaluació"}</h2><p>El pes de cada ${escapeHtml(config.itemLabel)} és la suma dels pesos assignats a les competències.</p>
+      <table><thead><tr><th>${isQuestionBasedEvaluation(activity) ? "Pregunta" : "Evidència"}</th><th>Pes</th><th>Competències</th>${achievementHeaders}</tr></thead><tbody>${evidenceRows}</tbody></table>
     </section>
     ${adaptedSections}
     <footer class="report-footer"><span>Avaluatró · Document del ${escapeHtml(config.editorLabel)} generat el ${new Intl.DateTimeFormat("ca-ES", { dateStyle: "long" }).format(new Date())}</span></footer>

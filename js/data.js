@@ -1,7 +1,9 @@
 import { DEFAULT_APPEARANCE, isValidAppearance } from "./themes.js";
 import { EDUCATIONAL_LEVEL_NAMES } from "./education.js";
 import { mergeCompetencyBank, migrateLegacyTransversalCompetencies } from "./competency-bank.js";
-import { EVALUATION_TYPES, getEvaluationItems, getQuestionFormat } from "./assessment.js";
+import {
+  EVALUATION_TYPES, getEvaluationItems, getQuestionFormat, isQuestionBasedEvaluation
+} from "./assessment.js";
 
 export const DAILY_FOLLOWUP_CRITERIA = [
   { id: "participation", name: "Participació" },
@@ -140,10 +142,11 @@ export function canTeacherGradeEvidence(data, subjectId, offeringId, classGroupI
 }
 
 export function getStudentEvaluationDescriptor(activity, student, evidence, level) {
-  const commonDescriptor = activity.type === "Prova"
+  const isQuestion = isQuestionBasedEvaluation(activity);
+  const commonDescriptor = isQuestion
     ? evidence.answerKey || ""
     : evidence.descriptors?.[String(level)] || "";
-  if (activity.type === "Prova") return commonDescriptor;
+  if (isQuestion) return commonDescriptor;
   const adaptations = student.adaptations || [];
   const specificDescriptors = adaptations.map(adaptation =>
     activity.adaptedDescriptors?.[adaptation]?.[evidence.id]?.[String(level)] || ""
@@ -550,23 +553,24 @@ export function validateData(value, makeId) {
   const legacyLectures = new Map(value.activities.filter(activity => activity?.type === "Magistral").map(activity => [activity.id, activity]));
   const convertedLectureIds = new Set();
   for (const activity of value.activities) {
-    if (activity && typeof activity === "object" && !["Activitat", "Prova"].includes(activity.type)) activity.type = "Activitat";
+    if (activity && typeof activity === "object" && !EVALUATION_TYPES[activity.type]) activity.type = "Activitat";
   }
   const activityIds = new Set(value.activities.map(activity => activity.id));
   for (const activity of value.activities) {
+    const isQuestion = isQuestionBasedEvaluation(activity);
     if (Array.isArray(activity.criteria) && !Array.isArray(activity.evidences) && !Array.isArray(activity.questions)) {
       const legacyItems = activity.criteria.map(criterion => criterion && ({
         id: criterion.id,
         name: criterion.name,
         contributions: { [criterion.competencyId]: criterion.weight }
       }));
-      if (activity.type === "Prova") {
+      if (isQuestion) {
         activity.questions = legacyItems.map(item => ({ ...item, answerKey: "", questionFormat: "desenvolupament" }));
       } else {
         activity.evidences = legacyItems;
       }
     }
-    if (activity.type === "Prova" && !Array.isArray(activity.questions) && Array.isArray(activity.evidences)) {
+    if (isQuestion && !Array.isArray(activity.questions) && Array.isArray(activity.evidences)) {
       activity.conversionData ??= {};
       activity.conversionData.Activitat = Object.fromEntries(activity.evidences.map(evidence => [
         evidence.id, { descriptors: evidence.descriptors || {} }
@@ -581,11 +585,17 @@ export function validateData(value, makeId) {
       delete activity.evidences;
     }
     delete activity.criteria;
-    const itemCollection = activity.type === "Prova" ? "questions" : "evidences";
+    const itemCollection = isQuestion ? "questions" : "evidences";
     if (typeof activity.title !== "string" || !Array.isArray(activity[itemCollection]) ||
-      activity.type === "Prova" && Array.isArray(activity.evidences) ||
-      activity.type === "Activitat" && Array.isArray(activity.questions)) {
+      isQuestion && Array.isArray(activity.evidences) ||
+      !isQuestion && Array.isArray(activity.questions)) {
       throw new Error("hi ha un element avaluable invàlid.");
+    }
+    if (activity.type === "Recuperació / millora") {
+      activity.recoveryTarget ??= "trimester";
+      if (!["trimester", "course"].includes(activity.recoveryTarget)) {
+        throw new Error("l'àmbit de la recuperació o millora no és vàlid.");
+      }
     }
     for (const item of getEvaluationItems(activity)) {
       if (!item || typeof item.id !== "string" || !item.id || ids.has(item.id) ||
@@ -595,7 +605,7 @@ export function validateData(value, makeId) {
         Object.entries(item.contributions).some(([competencyId, weight]) => !competencyIds.has(competencyId) || !Number.isFinite(Number(weight)) || Number(weight) <= 0 || Number(weight) > 100)) {
         throw new Error("hi ha una evidència o pregunta invàlida o sense competències associades.");
       }
-      if (activity.type === "Prova") {
+      if (isQuestion) {
         item.answerKey ??= "";
         item.questionFormat ??= "desenvolupament";
         if (typeof item.answerKey !== "string" || item.answerKey.length > 2000 ||
@@ -869,7 +879,7 @@ export function validateData(value, makeId) {
     }
     for (const [itemId, level] of Object.entries(assessment.levels)) {
       if (!Number.isInteger(level) || level < 0 || level > 6) throw new Error("hi ha un nivell d'avaluació invàlid.");
-      if (assessmentActivity?.type === "Prova") {
+      if (assessmentActivity && isQuestionBasedEvaluation(assessmentActivity)) {
         const question = getEvaluationItems(assessmentActivity).find(item => item.id === itemId);
         if (getQuestionFormat(question) === "test" && level >= 2 && level <= 4) {
           assessment.levels[itemId] = 4;

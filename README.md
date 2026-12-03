@@ -36,11 +36,13 @@ Per executar les proves d'autenticació i sincronització amb un servidor simula
 
 Per comprovar la reordenació, obre `http://localhost:8000/tests/reorder.html`; la pàgina mostra `PASS` o l'error detectat i no modifica les dades de l'aplicació.
 
+Per comprovar els càlculs de recuperació i millora, obre `http://localhost:8000/tests/recovery.html`; la pàgina mostra `PASS` o l'error detectat.
+
 ## Funcionalitats
 
 - El fil d'Ariadna permet tornar als nivells superiors de cada vista. Els botons Enrere i Endavant del navegador recuperen les vistes visitades i el seu context durant la sessió, també després de recarregar la pàgina.
 - Crea cursos acadèmics i grups classe anuals amb desdoblaments opcionals. Les matrícules de l'alumnat es conserven per curs; cada alumne també pot pertànyer a diversos grups addicionals.
-- Crea assignatures, nivells i seqüències programatives sense assignar-hi cap grup d'alumnes. Les situacions d'aprenentatge contenen activitats i proves amb temporització en hores. Les activitats s'organitzen amb evidències i criteris d'assoliment; les proves, amb preguntes, contribucions per competència i un solucionari per pregunta. Tots dos tipus comparteixen el càlcul de notes i contribucions ponderades per les hores.
+- Crea assignatures, nivells i seqüències programatives sense assignar-hi cap grup d'alumnes. Les situacions d'aprenentatge contenen activitats i proves amb temporització en hores. Les activitats s'organitzen amb evidències i criteris d'assoliment; les proves, amb preguntes, contribucions per competència i un solucionari per pregunta. Activitats i proves comparteixen el càlcul de notes i contribucions ponderades per les hores. Les proves de recuperació/millora utilitzen preguntes i poden substituir la qualificació del trimestre on es programen o la del curs complet.
 - Crea ofertes docents per connectar un nivell programatiu amb grups classe o addicionals d'un curs acadèmic. Només les ofertes del curs vigent presenten alumnat per avaluar; les ofertes i qualificacions d'altres cursos es conserven com a historial. Si canvia una matrícula, les notes ja registrades continuen vinculades a l'oferta on es van obtenir.
 - Obre l'assignatura i després la targeta del nivell per consultar-ne el seguiment competencial. El botó «Obre seqüència» porta a una pàgina pròpia on pots afegir situacions d'aprenentatge i incorporar-hi elements avaluatius existents. En editar el nivell, pots ordenar les situacions i els elements que contenen i ajustar-ne les hores; les contribucions per competència es calculen a partir de les evidències o preguntes configurades. També pots editar les dades de l'assignatura i del nivell.
 - En editar una seqüència o la rúbrica d'una activitat (o el solucionari d'una prova), arrossega la nansa de cada fila o fes servir les fletxes per canviar-ne l'ordre. Els elements de la seqüència s'ordenen dins de la seva situació. Prem «Desa» per conservar el nou ordre; «Cancel·la» descarta els canvis.

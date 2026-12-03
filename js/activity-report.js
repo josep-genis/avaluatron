@@ -7,7 +7,9 @@ import {
   isStudentExemptFromSubjectForActivity
 } from "./grades.js";
 import { escapeHtml, formatDate, formatGradeWithCode, gradeColorClass } from "./formatting.js";
-import { getEvaluationConfig, getEvaluationItems, getQuestionFormat } from "./assessment.js";
+import {
+  getEvaluationConfig, getEvaluationItems, getQuestionFormat, isQuestionBasedEvaluation
+} from "./assessment.js";
 
 export const RECOVERY_EXPLANATION = `Aquesta activitat s'ha qualificat com a recuperada. Per això la nota de cada evidència, i per tant la nota final de l'activitat, no pot superar ${formatGradeWithCode(RECOVERED_MAX_SCORE)}. Les evidències amb una nota inferior es mantenen sense canvis.`;
 
@@ -68,14 +70,16 @@ export function getStudentReportData(activity, student, subjectId, offeringId = 
       weight: getEvidenceActivityWeight(evidence),
       result,
       descriptor,
-      capped: hasGrade && !exempt && assessment?.recovered && SCORE_BY_LEVEL[level] > RECOVERED_MAX_SCORE
+      capped: hasGrade && !exempt && assessment?.recovered &&
+        SCORE_BY_LEVEL[level] > RECOVERED_MAX_SCORE
     };
   });
   return {
-    grade, gradeLabel, exempt, recovered: Boolean(assessment?.recovered),
+    grade, gradeLabel, exempt,
+    recovered: Boolean(assessment?.recovered),
     evaluatedEvidenceCount, feedback: String(assessment?.feedback || ""), evidences,
     itemLabel: config.itemLabel, itemLabelPlural: config.itemLabelPlural,
-    solutionLabel: activity.type === "Prova" ? "Solucionari" : "Criteri d'assoliment",
+    solutionLabel: isQuestionBasedEvaluation(activity) ? "Solucionari" : "Criteri d'assoliment",
     studentName: studentName(student), studentGroup: studentGroup(student)
   };
 }
@@ -302,7 +306,7 @@ export function openGroupAssessmentForms(components) {
   const evaluationItems = getEvaluationItems(activity);
   const ratingRows = (items, student) => `<table class="worksheet-rating"><thead><tr><th>${config.itemLabel}</th>${scaleHeaders}</tr></thead><tbody>${items.map(evidence =>
     `<tr><th>${escapeHtml(evidence.name)}<small>${getEvidenceActivityWeight(evidence)}% de l'element</small></th>${LEVEL_LABELS.slice(1).map((_, index) => {
-      const descriptor = activity.type === "Prova"
+      const descriptor = isQuestionBasedEvaluation(activity)
         ? ""
         : getStudentEvaluationDescriptor(activity, student, evidence, index + 1);
       return `<td><span class="worksheet-radio"></span>${descriptor ? `<small class="worksheet-level-descriptor">${escapeHtml(descriptor)}</small>` : ""}</td>`;
