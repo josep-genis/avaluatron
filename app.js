@@ -197,6 +197,10 @@ function openStudentDialogFor(studentId = null) {
   }
   dialogForm.dataset.formType = editing ? "edit-student" : "student";
   dialogForm.dataset.recordId = student?.id || "";
+  if (student) {
+    const submitButton = dialogContent.querySelector(".form-actions-right button[type='submit']");
+    submitButton.insertAdjacentHTML("beforebegin", `<button class="button danger-text" type="button" data-delete-student="${escapeHtml(student.id)}">${icon("trash")} Elimina alumne</button>`);
+  }
 }
 
 function studentAdaptationFields(selectedAdaptations) {
@@ -270,6 +274,72 @@ function deleteCompetency(competencyId) {
   state.selectedCompetencyId = null;
   render();
   showToast("Competència eliminada.");
+}
+
+function deleteStudent(studentId) {
+  const student = data.students.find(item => item.id === studentId);
+  if (!student) {
+    showToast("No s'ha trobat l'alumne que vols eliminar.", true);
+    return;
+  }
+  const assessmentCount = data.assessments.filter(item => item.studentId === studentId).length;
+  const dailyAssessmentCount = data.dailyAssessments.filter(item => item.studentId === studentId).length;
+  const impact = [
+    assessmentCount ? `${assessmentCount} ${assessmentCount === 1 ? "qualificació" : "qualificacions"}` : "",
+    dailyAssessmentCount ? `${dailyAssessmentCount} ${dailyAssessmentCount === 1 ? "seguiment diari" : "seguiments diaris"}` : ""
+  ].filter(Boolean).join(" i ");
+  if (!globalThis.confirm(`Vols eliminar el perfil de «${studentDisplayName(student)}»?${impact ? ` També s'eliminaran ${impact}.` : ""} Se'l traurà de les matrícules i agrupaments. Aquesta acció no es pot desfer.`)) return;
+  const previousData = clone(data);
+  data.students = data.students.filter(item => item.id !== studentId);
+  data.assessments = data.assessments.filter(item => item.studentId !== studentId);
+  data.dailyAssessments = data.dailyAssessments.filter(item => item.studentId !== studentId);
+  data.subjectExemptions = data.subjectExemptions.filter(item => item.studentId !== studentId);
+  data.activityExemptions = data.activityExemptions.filter(item => item.studentId !== studentId);
+  for (const offer of data.teachingOffers) {
+    offer.studentIds = offer.studentIds.filter(id => id !== studentId);
+  }
+  for (const activity of data.activities) {
+    for (const group of activity.groups) {
+      group.studentIds = group.studentIds.filter(id => id !== studentId);
+    }
+  }
+  if (!saveData()) {
+    setData(previousData);
+    render();
+    return;
+  }
+  if (dialog.open) dialog.close();
+  setView("students");
+  showToast("Alumne eliminat.");
+}
+
+function deleteActivity(activityId) {
+  const activity = data.activities.find(item => item.id === activityId);
+  if (!activity) {
+    showToast("No s'ha trobat l'element avaluable que vols eliminar.", true);
+    return;
+  }
+  const assessmentCount = data.assessments.filter(item => item.activityId === activityId).length;
+  if (!globalThis.confirm(`Vols eliminar l'element avaluable «${activity.title}»?${assessmentCount ? ` També s'eliminaran ${assessmentCount} ${assessmentCount === 1 ? "qualificació" : "qualificacions"}.` : ""} Se'n trauran les exempcions i referències de les seqüències. Aquesta acció no es pot desfer.`)) return;
+  const previousData = clone(data);
+  data.activities = data.activities.filter(item => item.id !== activityId);
+  data.assessments = data.assessments.filter(item => item.activityId !== activityId);
+  data.activityExemptions = data.activityExemptions.filter(item => item.activityId !== activityId);
+  for (const subject of data.subjects) {
+    for (const level of subject.levels) {
+      for (const situation of level.situations) {
+        situation.activities = situation.activities.filter(item => item.activityId !== activityId);
+      }
+    }
+  }
+  if (!saveData()) {
+    setData(previousData);
+    render();
+    return;
+  }
+  if (dialog.open) dialog.close();
+  setView("activities");
+  showToast("Element avaluable eliminat.");
 }
 
 function deleteClassGroup(classGroupId) {
@@ -761,6 +831,10 @@ function openActivityDialog(activityId = null) {
   </div>`, editing ? "Desa els canvis" : "Crea element");
   dialogForm.dataset.formType = editing ? "edit-activity" : "activity";
   dialogForm.dataset.recordId = activity?.id || "";
+  if (activity) {
+    const submitButton = dialogContent.querySelector(".form-actions-right button[type='submit']");
+    submitButton.insertAdjacentHTML("beforebegin", `<button class="button danger-text" type="button" data-delete-activity="${escapeHtml(activity.id)}">${icon("trash")} Elimina element</button>`);
+  }
 }
 
 function exportData() {
@@ -1256,6 +1330,8 @@ document.addEventListener("click", event => {
   }
   const editActivityButton = event.target.closest("[data-edit-activity]");
   if (editActivityButton) openActivityDialog(editActivityButton.dataset.editActivity);
+  const deleteActivityButton = event.target.closest("[data-delete-activity]");
+  if (deleteActivityButton) deleteActivity(deleteActivityButton.dataset.deleteActivity);
   if (event.target.closest("[data-edit-activity-rubric]")) {
     if (!data.activities.some(activity => activity.id === state.selectedActivityId)) {
       showToast("No s'ha trobat l'activitat per editar-ne la rúbrica.", true);
@@ -1278,6 +1354,8 @@ document.addEventListener("click", event => {
   }
   const editStudentButton = event.target.closest("[data-edit-student]");
   if (editStudentButton) openStudentDialogFor(editStudentButton.dataset.editStudent);
+  const deleteStudentButton = event.target.closest("[data-delete-student]");
+  if (deleteStudentButton) deleteStudent(deleteStudentButton.dataset.deleteStudent);
   const editClassGroupButton = event.target.closest("[data-edit-class-group]");
   if (editClassGroupButton) openClassGroupDialog(editClassGroupButton.dataset.editClassGroup);
   const deleteClassGroupButton = event.target.closest("[data-delete-class-group]");
