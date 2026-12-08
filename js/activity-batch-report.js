@@ -1,7 +1,7 @@
-import { getActivityOffers, getOfferingStudents } from "./data.js";
+import { getActivityOffers, getOfferingStudents, getLevelOffers, getTrimesterSequenceItems, isLectureItem, normalizeTrimester } from "./data.js";
 import { data, state } from "./state.js";
-import { RECOVERED_MAX_SCORE } from "./grades.js";
-import { formatDate, formatGradeWithCode } from "./formatting.js";
+import { RECOVERED_MAX_SCORE, getLevelCompetencyTrimesterGrade, isStudentExemptFromSubject, isStudentExemptFromActivity } from "./grades.js";
+import { formatDate, formatGrade, formatGradeWithCode, gradeAbbreviation } from "./formatting.js";
 import { getStudentReportData, RECOVERY_EXPLANATION } from "./activity-report.js";
 
 let libraryLoading;
@@ -45,8 +45,7 @@ function safeName(value) {
     .replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 80) || "alumne";
 }
 
-function reportDefinition(activity, report) {
-  const generatedDate = new Intl.DateTimeFormat("ca-ES", { dateStyle: "long" }).format(new Date());
+function reportContent(activity, report) {
   const rows = [
     [{ text: `${report.itemLabel || "Evidència"} i competències`, bold: true }, { text: "Pes", bold: true }, { text: "Resultat", bold: true }],
     ...report.evidences.map(evidence => [
@@ -85,10 +84,15 @@ function reportDefinition(activity, report) {
   if (report.feedback.trim()) {
     content.push({ text: "Retroacció", style: "heading", margin: [0, 18, 0, 5] }, { text: report.feedback });
   }
+  return content;
+}
+
+function documentDefinition(title, content) {
+  const generatedDate = new Intl.DateTimeFormat("ca-ES", { dateStyle: "long" }).format(new Date());
   return {
     pageSize: "A4",
     pageMargins: [48, 42, 48, 52],
-    info: { title: `Informe ${report.studentName} - ${activity.title}` },
+    info: { title },
     defaultStyle: { font: "Roboto", fontSize: 10, color: "#303832" },
     styles: {
       eyebrow: { fontSize: 9, bold: true, color: "#708177", margin: [0, 0, 0, 6] },
@@ -104,6 +108,10 @@ function reportDefinition(activity, report) {
   };
 }
 
+function reportDefinition(activity, report) {
+  return documentDefinition(`Informe ${report.studentName} - ${activity.title}`, reportContent(activity, report));
+}
+
 function generatePdf(definition) {
   return new Promise((resolve, reject) => {
     const stream = window.pdfMake.createPdf(definition).getStream();
@@ -115,6 +123,87 @@ function generatePdf(definition) {
     });
     stream.end();
   });
+}
+
+function downloadZip(files, filename) {
+  const archive = window.fflate.zipSync(files, { level: 0 });
+  const url = URL.createObjectURL(new Blob([archive], { type: "application/zip" }));
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = filename;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 60000);
+}
+
+const TRIMESTER_LABELS = { 1: "1r trimestre", 2: "2n trimestre", 3: "3r trimestre" };
+
+function trimesterSummaryContent(subject, level, student, trimester, competencies, reports) {
+  const grades = competencies.map(competency => ({
+    name: competency.name,
+    grade: getLevelCompetencyTrimesterGrade(data, level, student.id, competency.id, trimester, subject.id)
+  }));
+  const rated = grades.filter(item => item.grade !== null);
+  const average = rated.length ? rated.reduce((total, item) => total + item.grade, 0) / rated.length : null;
+  const first = reports[0]?.report;
+  const exempt = isStudentExemptFromSubject(data, student.id, subject.id);
+  const rows = [
+    [{ text: "Competència", bold: true }, { text: "Nota", bold: true }, { text: "Nivell d'assoliment", bold: true }],
+    ...grades.map(item => [item.name, item.grade === null ? "—" : formatGrade(item.grade), item.grade === null ? "Sense evidències" : gradeAbbreviation(item.grade)])
+  ];
+  if (!competencies.length) rows.push([{ text: "Aquest nivell no té competències assignades.", colSpan: 3 }, "", ""]);
+  return [
+    { text: "INFORME TRIMESTRAL", style: "eyebrow" },
+    { text: `${subject.name} · ${level.name}`, style: "title" },
+    { text: TRIMESTER_LABELS[trimester], style: "secondary", margin: [0, 0, 0, 16] },
+    { columns: [
+      { stack: [{ text: "Alumne/a", style: "secondary" }, { text: `${student.firstName} ${student.lastName}`.trim(), bold: true }] },
+      { stack: [{ text: "Grup classe", style: "secondary" }, { text: first?.studentGroup || "—", bold: true }] }
+    ], columnGap: 12, margin: [0, 0, 0, 18] },
+    { text: "Mitjana competencial", style: "heading" },
+    { text: exempt ? "Exempt/a de l'assignatura" : formatGradeWithCode(average), bold: true, fontSize: 16, margin: [0, 2, 0, 16] },
+    { text: "Nivells d'assoliment per competència", style: "heading" },
+    { table: { headerRows: 1, widths: ["*", 50, 110], body: rows }, layout: "lightHorizontalLines" },
+    { text: `${reports.length} ${reports.length === 1 ? "activitat avaluada" : "activitats avaluades"} en aquest trimestre; el detall és a les pàgines següents.`, style: "secondary", margin: [0, 14, 0, 0] }
+  ];
+}
+
+export async function exportTrimesterReportsBatch(trimesterValue) {
+  const subject = data.subjects.find(item => item.id === state.selectedSubjectId);
+  const level = subject?.levels.find(item => item.id === state.selectedLevelId);
+  if (!subject || !level) throw new Error("Tria un nivell per exportar-ne els informes.");
+  const trimester = normalizeTrimester(trimesterValue);
+  const offerings = getLevelOffers(data, level.id, subject.id);
+  const students = [...new Map(offerings.flatMap(offer => getOfferingStudents(data, offer).map(student => [student.id, { student, offer }]))).values()];
+  if (!students.length) throw new Error("No hi ha alumnat per exportar.");
+  const competencies = data.competencies.filter(competency => level.competencyIds.includes(competency.id));
+  const activities = getTrimesterSequenceItems(level, trimester)
+    .filter(item => !isLectureItem(item))
+    .map(item => data.activities.find(activity => activity.id === item.activityId))
+    .filter(Boolean);
+
+  await loadLibraries();
+  const files = {};
+  const names = new Set();
+  for (const { student, offer } of students) {
+    const reports = activities
+      .filter(activity => !isStudentExemptFromActivity(data, student.id, activity.id))
+      .map(activity => ({ activity, report: getStudentReportData(activity, student, subject.id, offer.id) }));
+    const content = trimesterSummaryContent(subject, level, student, trimester, competencies, reports);
+    for (const { activity, report } of reports) {
+      const pages = reportContent({ title: activity.title, type: activity.type, date: activity.date }, report);
+      pages[0] = { ...pages[0], pageBreak: "before" };
+      content.push(...pages);
+    }
+    const base = safeName(`${student.lastName} ${student.firstName}`);
+    let filename = `${base}.pdf`;
+    let suffix = 2;
+    while (names.has(filename)) filename = `${base}-${suffix++}.pdf`;
+    names.add(filename);
+    const title = `Informe trimestral ${student.firstName} ${student.lastName} - ${TRIMESTER_LABELS[trimester]}`;
+    files[filename] = await generatePdf(documentDefinition(title, content));
+  }
+  downloadZip(files, `informes-${safeName(`${subject.name}-${level.name}`)}-trimestre-${trimester}.zip`);
+  return students.length;
 }
 
 export async function exportActivityReportsBatch() {
@@ -143,12 +232,6 @@ export async function exportActivityReportsBatch() {
     names.add(filename);
     files[filename] = await generatePdf(reportDefinition(activityInfo, report));
   }
-  const archive = window.fflate.zipSync(files, { level: 0 });
-  const url = URL.createObjectURL(new Blob([archive], { type: "application/zip" }));
-  const link = document.createElement("a");
-  link.href = url;
-  link.download = `informes-${safeName(activityInfo.title)}.zip`;
-  link.click();
-  setTimeout(() => URL.revokeObjectURL(url), 60000);
+  downloadZip(files, `informes-${safeName(activityInfo.title)}.zip`);
   return reports.length;
 }

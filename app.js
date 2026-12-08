@@ -23,7 +23,7 @@ import { planStudentImport } from "./js/student-csv.js";
 import { planDailyImport } from "./js/daily-csv.js";
 import { withoutUnmodifiedBank, getBankCompetency, isBankCompetency } from "./js/competency-bank.js";
 import { openActivityReport, openActivityGroupReports, openGroupAssessmentForms } from "./js/activity-report.js";
-import { exportActivityReportsBatch } from "./js/activity-batch-report.js";
+import { exportActivityReportsBatch, exportTrimesterReportsBatch } from "./js/activity-batch-report.js";
 import {
   convertEvaluationItems, getEvaluationConfig, getEvaluationItems, isQuestionBasedEvaluation
 } from "./js/assessment.js";
@@ -1084,6 +1084,21 @@ document.addEventListener("click", event => {
       showToast(`No s'han pogut exportar els informes: ${error instanceof Error ? error.message : String(error)}`, true);
     }).finally(() => {
       activityReportsButton.disabled = false;
+    });
+    return;
+  }
+  const trimesterReportsButton = event.target.closest("[data-export-trimester-reports]");
+  if (trimesterReportsButton) {
+    const trimester = trimesterReportsButton.parentElement.querySelector("[data-trimester-report-select]")?.value;
+    trimesterReportsButton.disabled = true;
+    showToast("Generant els informes trimestrals...");
+    exportTrimesterReportsBatch(trimester).then(count => {
+      showToast(`S'han generat ${count} informes trimestrals en un fitxer ZIP.`);
+    }).catch(error => {
+      console.error("Error en exportar els informes trimestrals:", error);
+      showToast(`No s'han pogut exportar els informes: ${error instanceof Error ? error.message : String(error)}`, true);
+    }).finally(() => {
+      trimesterReportsButton.disabled = false;
     });
     return;
   }
