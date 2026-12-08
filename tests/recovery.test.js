@@ -25,7 +25,7 @@ function createData(recoveryTarget, recoveryLevel = 2, recoveryAssessed = true) 
   };
   return {
     currentAcademicYearId: "year",
-    students: [{ id: "student" }],
+    students: [{ id: "student" }, { id: "student-2" }],
     subjects: [{ id: "subject", levels: [level] }],
     teachingOffers: [{
       id: "offer",
@@ -33,7 +33,7 @@ function createData(recoveryTarget, recoveryLevel = 2, recoveryAssessed = true) 
       levelId: "level",
       academicYearId: "year",
       status: "active",
-      studentIds: ["student"]
+      studentIds: ["student", "student-2"]
     }],
     subjectExemptions: [],
     activityExemptions: [],
@@ -42,7 +42,10 @@ function createData(recoveryTarget, recoveryLevel = 2, recoveryAssessed = true) 
       {
         id: "first",
         type: "Activitat",
-        evidences: [{ id: "first-item", contributions: { competency: 100 }, descriptors: {} }]
+        evidences: [
+          { id: "first-item-low", contributions: { competency: 60 }, descriptors: {} },
+          { id: "first-item-high", contributions: { competency: 40 }, descriptors: {} }
+        ]
       },
       {
         id: "recovery",
@@ -62,7 +65,12 @@ function createData(recoveryTarget, recoveryLevel = 2, recoveryAssessed = true) 
       }
     ],
     assessments: [
-      { offeringId: "offer", studentId: "student", activityId: "first", levels: { "first-item": 4 } },
+      {
+        offeringId: "offer",
+        studentId: "student",
+        activityId: "first",
+        levels: { "first-item-low": 1, "first-item-high": 2 }
+      },
       ...(recoveryAssessed ? [{
         offeringId: "offer",
         studentId: "student",
@@ -70,7 +78,21 @@ function createData(recoveryTarget, recoveryLevel = 2, recoveryAssessed = true) 
         levels: { "recovery-item": recoveryLevel },
         recovered: false
       }] : []),
-      { offeringId: "offer", studentId: "student", activityId: "second", levels: { "second-item": 3 } }
+      { offeringId: "offer", studentId: "student", activityId: "second", levels: { "second-item": 3 } },
+      {
+        offeringId: "offer",
+        studentId: "student-2",
+        activityId: "first",
+        levels: { "first-item-low": 1, "first-item-high": 2 }
+      },
+      ...(recoveryAssessed ? [{
+        offeringId: "offer",
+        studentId: "student-2",
+        activityId: "recovery",
+        levels: { "recovery-item": recoveryLevel },
+        recovered: false
+      }] : []),
+      { offeringId: "offer", studentId: "student-2", activityId: "second", levels: { "second-item": 3 } }
     ]
   };
 }
@@ -79,17 +101,21 @@ try {
   let data = createData("trimester");
   let level = data.subjects[0].levels[0];
   assertEqual(
-    getLevelCompetencyTrimesterGrade(data, level, "student", "competency", 1),
+    getLevelCompetencyTrimesterGrade(data, level, "student", "competency", 1, "subject"),
     5,
     "La recuperació substitueix la nota del trimestre"
   );
+  const groupGrade = ["student", "student-2"]
+    .map(studentId => getLevelCompetencyTrimesterGrade(data, level, studentId, "competency", 1, "subject"))
+    .reduce((total, grade) => total + grade, 0) / 2;
+  assertEqual(groupGrade, 5, "La mitjana del grup reflecteix la recuperació de tot l'alumnat");
   assertEqual(
-    getLevelCompetencyGrade(data, level, "student", "competency"),
-    8.75,
+    getLevelCompetencyGrade(data, level, "student", "competency", "subject"),
+    5.5,
     "La recuperació trimestral no substitueix la nota del curs"
   );
   assertEqual(
-    getLevelCompetencyTrimesterGrade(data, level, "student", "competency", 2),
+    getLevelCompetencyTrimesterGrade(data, level, "student", "competency", 2, "subject"),
     7.5,
     "La recuperació trimestral no modifica altres trimestres"
   );
@@ -97,20 +123,20 @@ try {
   data = createData("course");
   level = data.subjects[0].levels[0];
   assertEqual(
-    getLevelCompetencyGrade(data, level, "student", "competency"),
+    getLevelCompetencyGrade(data, level, "student", "competency", "subject"),
     5,
     "La recuperació de curs substitueix la nota anual"
   );
   assertEqual(
-    getLevelCompetencyTrimesterGrade(data, level, "student", "competency", 1),
-    10,
+    getLevelCompetencyTrimesterGrade(data, level, "student", "competency", 1, "subject"),
+    3.5,
     "La recuperació de curs no modifica la nota trimestral"
   );
 
   data = createData("course", 4);
   level = data.subjects[0].levels[0];
   assertEqual(
-    getLevelCompetencyGrade(data, level, "student", "competency"),
+    getLevelCompetencyGrade(data, level, "student", "competency", "subject"),
     10,
     "La recuperació permet millorar per damunt de 5/10"
   );
@@ -118,8 +144,8 @@ try {
   data = createData("trimester", 2, false);
   level = data.subjects[0].levels[0];
   assertEqual(
-    getLevelCompetencyTrimesterGrade(data, level, "student", "competency", 1),
-    10,
+    getLevelCompetencyTrimesterGrade(data, level, "student", "competency", 1, "subject"),
+    3.5,
     "Una recuperació sense qualificació no esborra la nota existent"
   );
 
