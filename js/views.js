@@ -1851,9 +1851,16 @@ function renderLevelSequence() {
         .filter(({ contribution }) => contribution > 0)
         .map(({ competency, contribution, sequenceContribution }) => `<span class="badge">${escapeHtml(competency.name)} · ${contribution.toLocaleString("ca-ES")}% de l'activitat · ${sequenceContribution.toLocaleString("ca-ES", { maximumFractionDigits: 1 })}% de la seqüència</span>`)
         .join(" ");
+      const overrideLabels = {
+        adaptation: "Adaptada",
+        "recovery-situation": "Recuperació/millora de la situació",
+        "recovery-trimester": "Recuperació/millora trimestral",
+        "recovery-course": "Recuperació/millora de curs"
+      };
+      const overrideLabel = overrideLabels[item.overrideMode || ""];
       return `<article class="sequence-activity">
         <div class="sequence-activity-number">${String(sequenceNumber).padStart(2, "0")}</div>
-        <div class="sequence-activity-copy"><h3>${escapeHtml(activity.title)}</h3><p>${escapeHtml(activity.type)} · ${formatDate(activity.date)}</p>${contributions ? `<div class="sequence-contributions">${contributions}</div>` : '<span class="grade-empty">Sense contribucions configurades</span>'}</div>
+        <div class="sequence-activity-copy"><h3>${escapeHtml(activity.title)}</h3><p>${escapeHtml(activity.type)} · ${formatDate(activity.date)}${overrideLabel ? ` · ${escapeHtml(overrideLabel)}` : ""}</p>${contributions ? `<div class="sequence-contributions">${contributions}</div>` : '<span class="grade-empty">Sense contribucions configurades</span>'}</div>
         <div class="sequence-activity-meta"><span>${Number(item.hours).toLocaleString("ca-ES")} h</span><button class="text-button" type="button" data-open-activity="${escapeHtml(activity.id)}" data-subject-id="${escapeHtml(subject.id)}" data-level-id="${escapeHtml(level.id)}">Obre activitat ${icon("arrow-right")}</button></div>
       </article>`;
     }).join("");

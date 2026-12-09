@@ -163,6 +163,16 @@ try {
   assertEqual(getEvaluationItems(activity)[0], originalItem, "El canvi de tipus conserva les preguntes");
   assertEqual(assessment.levels.question, 3, "El canvi de tipus conserva la qualificació");
 
+  data = createData("trimester");
+  level = data.subjects[0].levels[0];
+  level.situations[0].activities[0].overrideMode = "adaptation";
+  level.situations[0].activities[1].overrideMode = "recovery-situation";
+  assertEqual(
+    getLevelCompetencyTrimesterGrade(data, level, "student", "competency", 1, "subject"),
+    5,
+    "La recuperació de situació substitueix l'adaptació i les activitats normals"
+  );
+
   results.textContent = "PASS";
 } catch (error) {
   results.textContent = `FAIL: ${error.message}`;

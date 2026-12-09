@@ -59,7 +59,9 @@ function reportContent(activity, report) {
     ])
   ];
   if (!report.evidences.length) rows.push([{ text: `Aquest element encara no té ${report.itemLabelPlural || "evidències"}.`, colSpan: 3 }, "", ""]);
-  const gradeText = report.gradeLabel + (report.grade !== null && report.recovered ? " (recuperada, màxim 5/AS)" : "");
+  const gradeText = report.gradeLabel + (report.grade !== null
+    ? report.recovered ? " (recuperada/millorada)" : report.adapted ? " (adaptada)" : ""
+    : "");
   const content = [
     { text: "INFORME D'AVALUACIÓ", style: "eyebrow" },
     { text: activity.title, style: "title" },

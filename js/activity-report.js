@@ -4,7 +4,7 @@ import {
   SCORE_BY_LEVEL, LEVEL_LABELS, RECOVERED_MAX_SCORE, NOT_SUBMITTED_LEVEL, NOT_SUBMITTED_LABEL, getActivityGrade, getAssessment,
   getActivityGroupEvidenceScore, getActivityGroupGrade,
   getEvidenceActivityWeight, isStudentExemptFromActivity,
-  isStudentExemptFromSubjectForActivity
+  isStudentExemptFromSubjectForActivity, getGradeOverrideMode
 } from "./grades.js";
 import { escapeHtml, formatDate, formatGradeWithCode, gradeColorClass } from "./formatting.js";
 import {
@@ -47,6 +47,16 @@ export function getStudentReportData(activity, student, subjectId, offeringId = 
   const gradeLabel = exempt
     ? subjectExempt ? "Exempt/a de l’assignatura" : "Exempt/a de l’activitat"
     : grade === null ? "Pendent d’avaluar" : formatGradeWithCode(grade);
+  const sequenceMode = data.subjects
+    .flatMap(subject => subject.levels || [])
+    .flatMap(level => level.situations || [])
+    .flatMap(situation => situation.activities || [])
+    .filter(item => item.activityId === activity.id)
+    .map(item => getGradeOverrideMode(activity, item))
+    .find(mode => mode) || getGradeOverrideMode(activity);
+  const adapted = sequenceMode === "adaptation";
+  const recovered = Boolean(assessment?.recovered) ||
+    ["recovery-situation", "recovery-trimester", "recovery-course"].includes(sequenceMode);
   const evidences = items.map(evidence => {
     const level = assessment?.levels[evidence.id];
     const discarded = assessment?.discardedEvidenceIds?.includes(evidence.id) === true;
@@ -76,7 +86,8 @@ export function getStudentReportData(activity, student, subjectId, offeringId = 
   });
   return {
     grade, gradeLabel, exempt,
-    recovered: Boolean(assessment?.recovered),
+    recovered,
+    adapted,
     evaluatedEvidenceCount, feedback: String(assessment?.feedback || ""), evidences,
     itemLabel: config.itemLabel, itemLabelPlural: config.itemLabelPlural,
     solutionLabel: isQuestionBasedEvaluation(activity) ? "Solucionari" : "Criteri d'assoliment",
@@ -86,9 +97,9 @@ export function getStudentReportData(activity, student, subjectId, offeringId = 
 
 function studentReport(activity, student, subjectId, offeringId = null, editableFeedback = false) {
   const report = getStudentReportData(activity, student, subjectId, offeringId);
-  const { grade, gradeLabel, exempt, recovered, evaluatedEvidenceCount, feedback, itemLabel, itemLabelPlural, solutionLabel } = report;
+  const { grade, gradeLabel, exempt, recovered, adapted, evaluatedEvidenceCount, feedback, itemLabel, itemLabelPlural, solutionLabel } = report;
   const gradeClass = grade === null ? "" : gradeColorClass(grade);
-  const recoveredNote = recovered ? " (recuperada, màxim 5/AS)" : "";
+  const gradeNote = recovered ? " (recuperada/millorada)" : adapted ? " (adaptada)" : "";
   const evidenceRows = report.evidences.map(evidence => {
     const cappedNote = evidence.capped
       ? `<small>Nota limitada a ${formatGradeWithCode(RECOVERED_MAX_SCORE)} per recuperació.</small>` : "";
@@ -111,9 +122,10 @@ function studentReport(activity, student, subjectId, offeringId = null, editable
     </div>
     <section class="report-final-grade">
       <div><span>Nota final de l’element</span><small>${exempt ? "Aquest element no es compta en la qualificació de l’alumne/a." : `${evaluatedEvidenceCount} de ${report.evidences.length} ${itemLabelPlural} avaluades`}</small></div>
-      <strong class="${gradeClass}">${escapeHtml(gradeLabel + (grade === null ? "" : recoveredNote))}</strong>
+      <strong class="${gradeClass}">${escapeHtml(gradeLabel + (grade === null ? "" : gradeNote))}</strong>
     </section>
     ${recovered && !exempt ? `<section class="report-recovery"><h2>Activitat recuperada</h2><p>${escapeHtml(RECOVERY_EXPLANATION)}</p></section>` : ""}
+    ${adapted && !exempt ? `<section class="report-recovery"><h2>Activitat adaptada</h2><p>La qualificació d’aquesta adaptació substitueix la contribució de la situació d’aprenentatge a les competències.</p></section>` : ""}
     <section class="report-evidence">
       <h2>Progrés per ${itemLabel}</h2>
       <p>La nota de cada ${itemLabel} es mostra sobre 10 amb la seva qualificació textual.</p>

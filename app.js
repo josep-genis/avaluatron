@@ -12,7 +12,8 @@ import {
   getStudentCompetencyEvidenceSummaryMarkup
 } from "./js/views.js";
 import {
-  SCORE_BY_LEVEL, DISCARDED_LEVEL, isStudentExemptFromSubject, getAssessment as calculateAssessment, getActivityGrade as calculateActivityGrade
+  SCORE_BY_LEVEL, DISCARDED_LEVEL, isStudentExemptFromSubject, getAssessment as calculateAssessment, getActivityGrade as calculateActivityGrade,
+  normalizeGradeOverrideMode
 } from "./js/grades.js";
 import { appearanceFieldsMarkup, normalizeAppearance } from "./js/themes.js";
 import { startIconDecorator } from "./js/decorate-icons.js";
@@ -471,10 +472,12 @@ function subjectSequenceItem(index, item = null, kind = item?.kind === "lecture"
   }
   const selectedActivityId = item?.activityId || data.activities[0]?.id || "";
   const activities = data.activities.map(activity => `<option value="${escapeHtml(activity.id)}" ${selectedActivityId === activity.id ? "selected" : ""}>${escapeHtml(activity.title)} · ${escapeHtml(activity.type)}</option>`).join("");
+  const overrideMode = normalizeGradeOverrideMode(item);
   return `<article class="subject-sequence-item" data-reorder-item data-sequence-kind="activity"><div class="subject-sequence-heading"><strong><span class="reorder-handle" data-reorder-handle aria-hidden="true" title="Arrossega per reordenar">⠿</span> <span data-sequence-label>Element ${index + 1} · Activitat</span></strong><div><button class="text-button" type="button" data-move-sequence="-1" aria-label="Mou amunt">${icon("nav-arrow-up")}</button><button class="text-button" type="button" data-move-sequence="1" aria-label="Mou avall">${icon("nav-arrow-down")}</button><button class="text-button danger-text" type="button" data-remove-sequence-item>${icon("trash")} Elimina</button></div></div>
     <input type="hidden" name="sequenceItemId" value="${escapeHtml(item?.id || "")}">
     <div class="form-grid"><div class="field"><label>Activitat o examen</label><select name="sequenceActivityId" required ${data.activities.length ? "" : "disabled"}>${activities || '<option value="">Crea primer una activitat</option>'}</select></div>
-      <div class="field"><label>Temporització (hores)</label><input name="sequenceHours" type="number" min="0.25" max="1000" step="0.25" value="${item ? Number(item.hours) : 1}" required></div></div></article>`;
+      <div class="field"><label>Temporització (hores)</label><input name="sequenceHours" type="number" min="0.25" max="1000" step="0.25" value="${item ? Number(item.hours) : 1}" required></div>
+      <div class="field full"><label for="sequenceOverrideMode">Mecanisme d'adaptació i recuperació</label><select name="sequenceOverrideMode" id="sequenceOverrideMode"><option value="" ${!overrideMode ? "selected" : ""}>Activitat/prova normal</option><option value="adaptation" ${overrideMode === "adaptation" ? "selected" : ""}>Adaptació (sobreescriu la situació d'aprenentatge)</option><option value="recovery-situation" ${overrideMode === "recovery-situation" ? "selected" : ""}>Recuperació i millora de la situació d'aprenentatge</option><option value="recovery-trimester" ${overrideMode === "recovery-trimester" ? "selected" : ""}>Recuperació i millora trimestral</option><option value="recovery-course" ${overrideMode === "recovery-course" ? "selected" : ""}>Recuperació i millora de curs</option></select><span class="section-caption">La prioritat és: recuperació/millora de curs, trimestre o situació; adaptació; activitat normal.</span></div></div></article>`;
 }
 
 function subjectSequenceSituation(index, situation = null) {
@@ -826,7 +829,7 @@ function openActivityDialog(activityId = null) {
     <div class="field full"><label for="activity-title">Nom de l'element</label><input id="activity-title" name="title" required maxlength="140" placeholder="Ex.: Projecte de sostenibilitat o prova del tema 1" value="${escapeHtml(activity?.title || "")}"></div>
     <div class="field"><label for="activity-type">Tipus d'element avaluable</label><select id="activity-type" name="type">${typeOptions.map(type => `<option ${activity?.type === type ? "selected" : ""}>${escapeHtml(type)}</option>`).join("")}</select></div>
     <div class="field"><label for="activity-date">Data (opcional)</label><input id="activity-date" name="date" type="date" value="${escapeHtml(activity?.date || "")}"></div>
-    <div class="field full" id="activity-recovery-fields" ${activity?.type === "Recuperació / millora" ? "" : "hidden"}><label for="activity-recovery-target">Àmbit que substitueix</label><select id="activity-recovery-target" name="recoveryTarget" ${activity?.type === "Recuperació / millora" ? "" : "disabled"}><option value="trimester" ${activity?.recoveryTarget !== "course" ? "selected" : ""}>Trimestre on es programa</option><option value="course" ${activity?.recoveryTarget === "course" ? "selected" : ""}>Curs complet</option></select><span class="section-caption">La qualificació d’aquesta prova substituirà la del trimestre o curs seleccionat.</span></div>
+    <div class="field full" id="activity-recovery-fields" ${activity?.type === "Recuperació / millora" ? "" : "hidden"}><label for="activity-recovery-target">Àmbit que substitueix</label><select id="activity-recovery-target" name="recoveryTarget" ${activity?.type === "Recuperació / millora" ? "" : "disabled"}><option value="situation" ${activity?.recoveryTarget === "situation" ? "selected" : ""}>Situació d'aprenentatge on es programa</option><option value="trimester" ${!["situation", "course"].includes(activity?.recoveryTarget) ? "selected" : ""}>Trimestre on es programa</option><option value="course" ${activity?.recoveryTarget === "course" ? "selected" : ""}>Curs complet</option></select><span class="section-caption">La qualificació d’aquesta prova substituirà la nota de la situació, el trimestre o el curs seleccionat.</span></div>
     <div class="field full"><label class="checkbox-option"><input type="checkbox" name="isGroup" ${activity?.isGroup ? "checked" : ""}> Activitat en grup (permet crear agrupaments d'alumnes)</label></div>
   </div>`, editing ? "Desa els canvis" : "Crea element");
   dialogForm.dataset.formType = editing ? "edit-activity" : "activity";
@@ -2127,7 +2130,8 @@ dialogForm.addEventListener("submit", event => {
         kind: sequenceItem.dataset.sequenceKind,
         title: sequenceItem.querySelector('[name="sequenceTitle"]')?.value.trim() || "",
         activityId: sequenceItem.querySelector('[name="sequenceActivityId"]')?.value || "",
-        hours: Number(sequenceItem.querySelector('[name="sequenceHours"]').value)
+        hours: Number(sequenceItem.querySelector('[name="sequenceHours"]').value),
+        overrideMode: normalizeGradeOverrideMode(sequenceItem.querySelector('[name="sequenceOverrideMode"]')?.value || "")
       }))
     }));
     const situationNames = situations.map(situation => situation.name.toLocaleLowerCase("ca"));
@@ -2155,7 +2159,7 @@ dialogForm.addEventListener("submit", event => {
           const id = existingItem?.id || makeId("seq");
           return item.kind === "lecture"
             ? { id, kind: "lecture", title: item.title, hours: item.hours }
-            : { id, activityId: item.activityId, hours: item.hours };
+            : { id, activityId: item.activityId, hours: item.hours, ...(item.overrideMode ? { overrideMode: item.overrideMode } : {}) };
         })
       };
     });

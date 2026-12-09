@@ -70,8 +70,18 @@ export function exportActivityTable(format) {
       return Number.isInteger(level) && level > 0 && level <= 5 ? level : null;
     });
     const grade = exempt ? null : getActivityGrade(data, student.id, activity, offering.subjectId, offering.id);
+    const sequenceMode = data.subjects.flatMap(subject => subject.levels || [])
+      .flatMap(level => level.situations || [])
+      .flatMap(situation => situation.activities || [])
+      .filter(item => item.activityId === activity.id)
+      .map(item => item.overrideMode)
+      .find(mode => mode) || "";
     const status = exempt ? "Exempt/a" : areAllActivityEvidencesAssessed(activity, assessment)
-      ? (assessment?.recovered ? "Avaluat/ada (recuperada)" : "Avaluat/ada") : levels.some(level => level !== null) ? "Parcial" : "Pendent";
+      ? (assessment?.recovered || ["recovery-situation", "recovery-trimester", "recovery-course"].includes(sequenceMode)
+        ? "Avaluat/ada (recuperada/millorada)"
+        : sequenceMode === "adaptation" ? "Avaluat/ada (adaptada)"
+        : "Avaluat/ada")
+      : levels.some(level => level !== null) ? "Parcial" : "Pendent";
     const group = data.classGroups.find(item => item.id === student.classGroupId)?.name || "";
     const activityGroup = !activity.isGroup ? "" : activity.groups.find(item => item.studentIds.includes(student.id))?.name || "";
     return [student.lastName, student.firstName, group, ...(activity.isGroup ? [activityGroup] : []), ...levels.map((level, index) =>

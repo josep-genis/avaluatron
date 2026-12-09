@@ -593,7 +593,7 @@ export function validateData(value, makeId) {
     }
     if (activity.type === "Recuperació / millora") {
       activity.recoveryTarget ??= "trimester";
-      if (!["trimester", "course"].includes(activity.recoveryTarget)) {
+      if (!["situation", "trimester", "course"].includes(activity.recoveryTarget)) {
         throw new Error("l'àmbit de la recuperació o millora no és vàlid.");
       }
     }
@@ -791,6 +791,19 @@ export function validateData(value, makeId) {
           ids.add(item.id);
           sequenceActivityIds.add(item.activityId);
           activitySequenceIds.add(`${subject.id}:${level.id}:${item.activityId}`);
+          if (item.overrideMode !== undefined) {
+            const overrideModes = ["adaptation", "recovery-situation", "recovery-trimester", "recovery-course"];
+            const aliases = {
+              adaptacio: "adaptation", adaptació: "adaptation", adapted: "adaptation",
+              "recuperacio-situacio": "recovery-situation", "recuperació-situació": "recovery-situation",
+              "recovery-learning-situation": "recovery-situation", "recuperacio-trimestre": "recovery-trimester",
+              "recuperació-trimestral": "recovery-trimester", trimestre: "recovery-trimester",
+              "recuperacio-curs": "recovery-course", "recuperació-curs": "recovery-course", curs: "recovery-course"
+            };
+            const rawMode = String(item.overrideMode).toLowerCase().replaceAll(" ", "-").replaceAll("_", "-");
+            item.overrideMode = aliases[rawMode] || rawMode;
+            if (!overrideModes.includes(item.overrideMode)) throw new Error("el mecanisme d'adaptació o recuperació no és vàlid.");
+          }
           delete item.contributions;
         }
       }

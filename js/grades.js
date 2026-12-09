@@ -1,4 +1,4 @@
-import { getActivityOffers, getLevelOffers, getOfferingStudents, getSequenceActivities, getTrimesterSequenceItems, isStudentAssociatedWithOffering, normalizeTrimester, isLectureItem } from "./data.js";
+import { getActivityOffers, getLevelOffers, getOfferingStudents, getSequenceActivities, getTrimesterSequenceItems, isStudentAssociatedWithOffering, normalizeTrimester, isLectureItem, getSituationTrimester } from "./data.js";
 import { getEvaluationItems } from "./assessment.js";
 
 export const SCORE_BY_LEVEL = [null, 2.5, 5, 7.5, 10, 0, null];
@@ -97,6 +97,32 @@ function isRecoveryActivity(activity) {
   return activity?.type === "Recuperació / millora";
 }
 
+export function normalizeGradeOverrideMode(value) {
+  const normalized = String(value || "").toLowerCase().trim()
+    .replaceAll(" ", "-").replaceAll("_", "-");
+  if (["adaptation", "adaptacio", "adaptació", "adapted"].includes(normalized)) return "adaptation";
+  if (["recovery-situation", "recuperacio-situacio", "recuperació-situació", "recovery-learning-situation", "recovery-situacio"].includes(normalized)) return "recovery-situation";
+  if (["recovery-trimester", "recuperacio-trimestre", "recuperació-trimestral", "recovery-trimestral", "trimester"].includes(normalized)) return "recovery-trimester";
+  if (["recovery-course", "recuperacio-curs", "recuperació-curs", "recovery-curs", "course"].includes(normalized)) return "recovery-course";
+  return "";
+}
+
+export function getGradeOverrideMode(activity, item = null) {
+  const itemMode = normalizeGradeOverrideMode(item?.overrideMode || item?.gradeOverrideMode || item?.mechanism);
+  if (itemMode) return itemMode;
+  const activityMode = normalizeGradeOverrideMode(activity?.gradeOverrideMode || activity?.overrideMode || activity?.adaptationMode);
+  if (activityMode) return activityMode;
+  if (activity?.type === "Adaptació") return "adaptation";
+  if (activity?.adapted || activity?.adaptation) return "adaptation";
+  if (isRecoveryActivity(activity)) {
+    const target = String(activity.recoveryTarget || "trimester").toLowerCase();
+    if (["situation", "situacio", "situació", "learning-situation"].includes(target)) return "recovery-situation";
+    if (["course", "curs"].includes(target)) return "recovery-course";
+    return "recovery-trimester";
+  }
+  return "";
+}
+
 function getRecoveryCompetencyGrade(data, level, studentId, competencyId, subjectId, target, trimester = null) {
   const sequenceItems = target === "course"
     ? getSequenceActivities(level)
@@ -104,7 +130,10 @@ function getRecoveryCompetencyGrade(data, level, studentId, competencyId, subjec
   let recoveryGrade = null;
   for (const item of sequenceItems) {
     const activity = data.activities.find(record => record.id === item.activityId);
-    if (!isRecoveryActivity(activity) || (activity.recoveryTarget || "trimester") !== target) continue;
+    const mode = getGradeOverrideMode(activity, item);
+    if (target === "course" ? mode !== "recovery-course" : mode !== "recovery-trimester") {
+      if (!isRecoveryActivity(activity) || (activity.recoveryTarget || "trimester") !== target) continue;
+    }
     const grade = getActivityCompetencyGrade(data, studentId, activity, competencyId, subjectId);
     if (grade !== null) recoveryGrade = grade;
   }
@@ -256,22 +285,60 @@ export function getSubjectDailyCompetencyGrade(data, subjectId, studentId, compe
   return totalContribution ? weightedScore / totalContribution : null;
 }
 
-export function getLevelCompetencyGrade(data, level, studentId, competencyId, subjectId = null) {
-  if (subjectId && isStudentExemptFromSubject(data, studentId, subjectId)) return null;
+function getSituationAwareCompetencyGrade(data, level, studentId, competencyId, subjectId, trimester = null) {
   let weightedScore = 0;
   let totalContribution = 0;
-  for (const item of getSequenceActivities(level)) {
-    const activity = data.activities.find(record => record.id === item.activityId);
-    if (!activity || isRecoveryActivity(activity)) continue;
-    const contribution = getActivityCompetencyContribution(activity, competencyId) * Number(item.hours);
-    if (contribution <= 0) continue;
-    const grade = getActivityCompetencyGrade(data, studentId, activity, competencyId, subjectId);
-    if (grade !== null && grade !== undefined) {
-      weightedScore += grade * contribution;
-      totalContribution += contribution;
+  for (const situation of level.situations || []) {
+    if (trimester !== null && getSituationTrimester(situation) !== normalizeTrimester(trimester)) continue;
+    const items = (situation.activities || []).filter(item => !isLectureItem(item));
+    let overrideItem = null;
+    let overrideMode = "";
+    for (const item of items) {
+      const activity = data.activities.find(record => record.id === item.activityId);
+      const mode = getGradeOverrideMode(activity, item);
+      if (mode === "recovery-situation") {
+        overrideItem = item;
+        overrideMode = mode;
+        break;
+      }
+      if (mode === "adaptation" && !overrideItem) {
+        overrideItem = item;
+        overrideMode = mode;
+      }
+    }
+    if (overrideItem) {
+      const activity = data.activities.find(record => record.id === overrideItem.activityId);
+      const grade = getActivityCompetencyGrade(data, studentId, activity, competencyId, subjectId);
+      if (grade !== null && grade !== undefined) {
+        const situationHours = items.reduce((total, item) => total + Number(item.hours), 0);
+        const contribution = getActivityCompetencyContribution(activity, competencyId) * situationHours;
+        if (contribution > 0) {
+          weightedScore += grade * contribution;
+          totalContribution += contribution;
+          continue;
+        }
+      }
+    }
+    for (const item of items) {
+      const activity = data.activities.find(record => record.id === item.activityId);
+      if (!activity || isRecoveryActivity(activity)) continue;
+      const mode = getGradeOverrideMode(activity, item);
+      if (["recovery-situation", "adaptation", "recovery-trimester", "recovery-course"].includes(mode)) continue;
+      const contribution = getActivityCompetencyContribution(activity, competencyId) * Number(item.hours);
+      if (contribution <= 0) continue;
+      const grade = getActivityCompetencyGrade(data, studentId, activity, competencyId, subjectId);
+      if (grade !== null && grade !== undefined) {
+        weightedScore += grade * contribution;
+        totalContribution += contribution;
+      }
     }
   }
-  const activityGrade = totalContribution ? weightedScore / totalContribution : null;
+  return totalContribution ? weightedScore / totalContribution : null;
+}
+
+export function getLevelCompetencyGrade(data, level, studentId, competencyId, subjectId = null) {
+  if (subjectId && isStudentExemptFromSubject(data, studentId, subjectId)) return null;
+  const activityGrade = getSituationAwareCompetencyGrade(data, level, studentId, competencyId, subjectId);
   const dailyGrade = subjectId ? getSubjectDailyCompetencyGrade(data, subjectId, studentId, competencyId) : null;
   let grade = activityGrade;
   if (subjectId) {
@@ -300,20 +367,7 @@ function getDailyAssessmentTrimester(dateValue) {
 export function getLevelCompetencyTrimesterGrade(data, level, studentId, competencyId, trimester, subjectId = null) {
   if (subjectId && isStudentExemptFromSubject(data, studentId, subjectId)) return null;
   const targetTrimester = normalizeTrimester(trimester);
-  let weightedScore = 0;
-  let totalContribution = 0;
-  for (const item of getTrimesterSequenceItems(level, targetTrimester).filter(item => !isLectureItem(item))) {
-    const activity = data.activities.find(record => record.id === item.activityId);
-    if (!activity || isRecoveryActivity(activity)) continue;
-    const contribution = getActivityCompetencyContribution(activity, competencyId) * Number(item.hours);
-    if (contribution <= 0) continue;
-    const grade = getActivityCompetencyGrade(data, studentId, activity, competencyId, subjectId);
-    if (grade !== null && grade !== undefined) {
-      weightedScore += grade * contribution;
-      totalContribution += contribution;
-    }
-  }
-  const activityGrade = totalContribution ? weightedScore / totalContribution : null;
+  const activityGrade = getSituationAwareCompetencyGrade(data, level, studentId, competencyId, subjectId, targetTrimester);
   let grade = activityGrade;
   if (subjectId) {
     const subject = data.subjects.find(item => item.id === subjectId);
