@@ -1,4 +1,4 @@
-import { getActivityOffers, getLevelOffers, getOfferingStudents, getSequenceActivities, getTrimesterSequenceItems, isStudentAssociatedWithOffering, normalizeTrimester, isLectureItem, getSituationTrimester } from "./data.js";
+import { getActivityOffers, getLevelOffers, getOfferingStudents, getSequenceActivities, getTrimesterSequenceItems, isStudentAssociatedWithOffering, normalizeTrimester, isLectureItem, getSituationTrimester, isSequenceOverrideItem, getSequenceItemsHours } from "./data.js";
 import { getEvaluationItems } from "./assessment.js";
 
 export const SCORE_BY_LEVEL = [null, 2.5, 5, 7.5, 10, 0, null];
@@ -70,8 +70,8 @@ export function getActivityCompetencyContribution(activity, competencyId) {
 }
 
 export function getSequenceCompetencyContribution(data, level, competencyId) {
-  const items = getSequenceActivities(level);
-  const totalHours = items.reduce((total, item) => total + Number(item.hours), 0);
+  const items = getSequenceActivities(level).filter(item => !isSequenceOverrideItem(item, data.activities));
+  const totalHours = getSequenceItemsHours(items, data.activities);
   if (!totalHours) return 0;
   const weightedContribution = items.reduce((total, item) => {
     const activity = data.activities.find(record => record.id === item.activityId);
@@ -82,7 +82,9 @@ export function getSequenceCompetencyContribution(data, level, competencyId) {
 }
 
 export function getSequenceActivityCompetencyContribution(data, level, item, competencyId) {
-  const totalHours = getSequenceActivities(level).reduce((total, sequenceItem) => total + Number(sequenceItem.hours), 0);
+  if (isSequenceOverrideItem(item, data.activities)) return 0;
+  const normalItems = getSequenceActivities(level).filter(sequenceItem => !isSequenceOverrideItem(sequenceItem, data.activities));
+  const totalHours = getSequenceItemsHours(normalItems, data.activities);
   if (!totalHours) return 0;
   const activity = data.activities.find(record => record.id === item.activityId);
   if (!activity) return 0;
@@ -310,7 +312,7 @@ function getSituationAwareCompetencyGrade(data, level, studentId, competencyId, 
       const activity = data.activities.find(record => record.id === overrideItem.activityId);
       const grade = getActivityCompetencyGrade(data, studentId, activity, competencyId, subjectId);
       if (grade !== null && grade !== undefined) {
-        const situationHours = items.reduce((total, item) => total + Number(item.hours), 0);
+        const situationHours = getSequenceItemsHours(situation.activities || [], data.activities);
         const contribution = getActivityCompetencyContribution(activity, competencyId) * situationHours;
         if (contribution > 0) {
           weightedScore += grade * contribution;
@@ -323,7 +325,8 @@ function getSituationAwareCompetencyGrade(data, level, studentId, competencyId, 
       const activity = data.activities.find(record => record.id === item.activityId);
       if (!activity || isRecoveryActivity(activity)) continue;
       const mode = getGradeOverrideMode(activity, item);
-      if (["recovery-situation", "adaptation", "recovery-trimester", "recovery-course"].includes(mode)) continue;
+      if (["recovery-situation", "adaptation", "recovery-trimester", "recovery-course"].includes(mode) ||
+        isSequenceOverrideItem(item, data.activities)) continue;
       const contribution = getActivityCompetencyContribution(activity, competencyId) * Number(item.hours);
       if (contribution <= 0) continue;
       const grade = getActivityCompetencyGrade(data, studentId, activity, competencyId, subjectId);
@@ -406,7 +409,8 @@ export function getLevelCompetencyAssessmentProgress(data, level, studentId, com
   let assessedWeight = 0;
   for (const item of getSequenceActivities(level)) {
     const activity = data.activities.find(record => record.id === item.activityId);
-    if (!activity || isStudentExemptFromActivity(data, studentId, item.activityId)) continue;
+    if (!activity || isSequenceOverrideItem(item, data.activities) ||
+      isStudentExemptFromActivity(data, studentId, item.activityId)) continue;
     const offerings = getRelevantOfferings(data, activity.id, studentId, subjectId);
     if (!offerings.length) continue;
     for (const evidence of getEvaluationItems(activity)) {

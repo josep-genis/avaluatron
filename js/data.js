@@ -36,6 +36,23 @@ export function getSequenceItems(level) {
   return (level.situations || []).flatMap(situation => situation.activities || []);
 }
 
+export function isSequenceOverrideItem(item, activities = []) {
+  const mode = String(item?.overrideMode || item?.gradeOverrideMode || item?.mechanism || "")
+    .toLowerCase().trim().replaceAll(" ", "-").replaceAll("_", "-");
+  if (["adaptation", "adaptacio", "adaptació", "adapted", "recovery-situation", "recovery-learning-situation",
+    "recuperacio-situacio", "recuperació-situació", "recovery-trimester", "recovery-trimestral", "trimester",
+    "recuperacio-trimestre", "recuperació-trimestral", "recovery-course", "recovery-curs", "course",
+    "recuperacio-curs", "recuperació-curs"].includes(mode)) return true;
+  const activity = activities.find(record => record.id === item?.activityId);
+  return activity?.type === "Recuperació / millora" || activity?.type === "Adaptació" ||
+    activity?.adapted === true || activity?.adaptation === true;
+}
+
+export function getSequenceItemsHours(items, activities = []) {
+  return items.reduce((total, item) =>
+    total + (isSequenceOverrideItem(item, activities) ? 0 : Number(item.hours || 0)), 0);
+}
+
 export const TRIMESTER_HOURS = 11;
 export const VALID_SUBJECT_SEQUENCE_HOURS = [11, 22, 33];
 
@@ -48,20 +65,20 @@ export function getSituationTrimester(situation) {
   return normalizeTrimester(situation?.trimester);
 }
 
-export function getSequenceTotalHours(level) {
-  return getSequenceItems(level).reduce((total, item) => total + Number(item.hours || 0), 0);
+export function getSequenceTotalHours(level, activities = []) {
+  return getSequenceItemsHours(getSequenceItems(level), activities);
 }
 
-export function getSubjectDurationLabel(level) {
-  const hours = getSequenceTotalHours(level);
+export function getSubjectDurationLabel(level, activities = []) {
+  const hours = getSequenceTotalHours(level, activities);
   if (hours === 11) return "Assignatura trimestral";
   if (hours === 22) return "Assignatura bitrimestral";
   if (hours === 33) return "Assignatura anual";
   return null;
 }
 
-export function isValidSubjectSequenceHours(level) {
-  return VALID_SUBJECT_SEQUENCE_HOURS.includes(getSequenceTotalHours(level));
+export function isValidSubjectSequenceHours(level, activities = []) {
+  return VALID_SUBJECT_SEQUENCE_HOURS.includes(getSequenceTotalHours(level, activities));
 }
 
 export function getTrimesterSequenceItems(level, trimester) {
@@ -811,14 +828,14 @@ export function validateData(value, makeId) {
       const allDefaultTrimester = situationRecords.every(situation => situation.trimester === null || situation.trimester === 1);
       const inferredFromLegacy = allDefaultTrimester &&
         [22, 33].includes(situationRecords.reduce((total, record) =>
-          total + (record.activities || []).reduce((sum, item) => sum + Number(item.hours || 0), 0)
+          total + getSequenceItemsHours(record.activities || [], value.activities)
         , 0));
       for (const situation of situationRecords) {
         if (situation.trimester === null || inferredFromLegacy) {
           const totalHours = situationRecords.reduce((total, record) =>
-            total + (record.activities || []).reduce((sum, item) => sum + Number(item.hours || 0), 0)
+            total + getSequenceItemsHours(record.activities || [], value.activities)
           , 0);
-          const inferredBoundary = cumulativeHours + (situation.activities || []).reduce((sum, item) => sum + Number(item.hours || 0), 0);
+          const inferredBoundary = cumulativeHours + getSequenceItemsHours(situation.activities || [], value.activities);
           if (totalHours === 22) {
             situation.trimester = inferredBoundary <= 11 ? 1 : 2;
           } else if (totalHours === 33) {
@@ -827,7 +844,7 @@ export function validateData(value, makeId) {
             situation.trimester = 1;
           }
         }
-        cumulativeHours += (situation.activities || []).reduce((sum, item) => sum + Number(item.hours || 0), 0);
+        cumulativeHours += getSequenceItemsHours(situation.activities || [], value.activities);
       }
       level.situations = situationRecords;
     }

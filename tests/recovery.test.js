@@ -1,5 +1,6 @@
 import { convertEvaluationItems, getEvaluationConfig, getEvaluationItems } from "../js/assessment.js";
 import { getLevelCompetencyGrade, getLevelCompetencyTrimesterGrade } from "../js/grades.js";
+import { getSequenceTotalHours, isValidSubjectSequenceHours } from "../js/data.js";
 
 const results = document.querySelector("#results");
 
@@ -105,6 +106,12 @@ try {
     5,
     "La recuperació substitueix la nota del trimestre"
   );
+  assertEqual(getSequenceTotalHours(level, data.activities), 2, "Les hores de recuperació no compten a la seqüència");
+  const durationLevel = {
+    situations: [{ activities: [{ activityId: "first", hours: 11 }, { activityId: "recovery", hours: 4 }] }]
+  };
+  assertEqual(getSequenceTotalHours(durationLevel, data.activities), 11, "Les recuperacions no alteren la durada planificada vàlida");
+  assertEqual(isValidSubjectSequenceHours(durationLevel, data.activities), true, "La durada vàlida ignora les hores de recuperació");
   const groupGrade = ["student", "student-2"]
     .map(studentId => getLevelCompetencyTrimesterGrade(data, level, studentId, "competency", 1, "subject"))
     .reduce((total, grade) => total + grade, 0) / 2;
@@ -167,6 +174,7 @@ try {
   level = data.subjects[0].levels[0];
   level.situations[0].activities[0].overrideMode = "adaptation";
   level.situations[0].activities[1].overrideMode = "recovery-situation";
+  assertEqual(getSequenceTotalHours(level, data.activities), 1, "Les hores d'adaptació i recuperació no compten a la seqüència");
   assertEqual(
     getLevelCompetencyTrimesterGrade(data, level, "student", "competency", 1, "subject"),
     5,

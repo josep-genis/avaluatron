@@ -551,11 +551,11 @@ function openLevelDialog(levelId = null) {
   const selectedCompetencyIds = level?.competencyIds || data.competencies.map(competency => competency.id);
   const competencyFields = levelCompetencyFields(selectedCompetencyIds);
   const situations = level?.situations || [];
-  const sequenceDuration = level ? getSequenceTotalHours(level) : 0;
-  const durationWarning = level && !isValidSubjectSequenceHours(level)
+  const sequenceDuration = level ? getSequenceTotalHours(level, data.activities) : 0;
+  const durationWarning = level && !isValidSubjectSequenceHours(level, data.activities)
     ? `<div class="warning-banner">Falten definicions de durada: aquesta seqüència suma ${sequenceDuration.toLocaleString("ca-ES")} h. Els valors possibles són 11 h (trimestral), 22 h (bitrimestral) i 33 h (anual). Pots desar igualment i corregir-ho després.</div>`
     : level
-      ? `<span class="field-hint">${escapeHtml(getSubjectDurationLabel(level))}: ${sequenceDuration.toLocaleString("ca-ES")} h</span>`
+      ? `<span class="field-hint">${escapeHtml(getSubjectDurationLabel(level, data.activities))}: ${sequenceDuration.toLocaleString("ca-ES")} h</span>`
       : "";
   openDialog(level ? "Edita el nivell" : "Afegeix un nivell", "Defineix la planificació programativa i la seqüència d'activitats sense vincular-la a grups d'alumnes.", `<div class="form-grid">
     <div class="field full"><label for="level-name">Nivell educatiu</label><select id="level-name" name="name" required>${educationalLevelOptions(level?.name || "").replace('<option value="">Sense nivell</option>', '<option value="">Tria un nivell</option>')}</select></div>
@@ -2166,8 +2166,8 @@ dialogForm.addEventListener("submit", event => {
     const updatedLevel = { id: level?.id || makeId("niv"), name, competencyIds, situations: updatedSituations };
     if (level) Object.assign(level, updatedLevel);
     else subject.levels.push(updatedLevel);
-    const totalHours = getSequenceTotalHours(updatedLevel);
-    if (!isValidSubjectSequenceHours(updatedLevel)) {
+    const totalHours = getSequenceTotalHours(updatedLevel, data.activities);
+    if (!isValidSubjectSequenceHours(updatedLevel, data.activities)) {
       showToast(`Falta definir la durada de l'assigatura: ${totalHours.toLocaleString("ca-ES")} h. Els valors vàlids són 11 h (trimestral), 22 h (bitrimestral) i 33 h (anual).`, true);
     }
     state.selectedLevelId = updatedLevel.id;
