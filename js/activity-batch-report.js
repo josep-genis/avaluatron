@@ -1,6 +1,6 @@
 import { getActivityOffers, getOfferingStudents, getLevelOffers, getTrimesterSequenceItems, isLectureItem, normalizeTrimester } from "./data.js";
 import { data, state } from "./state.js";
-import { RECOVERED_MAX_SCORE, getLevelCompetencyTrimesterGrade, isStudentExemptFromSubject, isStudentExemptFromActivity } from "./grades.js";
+import { RECOVERED_MAX_SCORE, getLevelCompetencyTrimesterGradeDetails, isStudentExemptFromSubject, isStudentExemptFromActivity } from "./grades.js";
 import { formatDate, formatGrade, formatGradeWithCode, gradeAbbreviation } from "./formatting.js";
 import { getStudentReportData, RECOVERY_EXPLANATION } from "./activity-report.js";
 
@@ -142,15 +142,23 @@ const TRIMESTER_LABELS = { 1: "1r trimestre", 2: "2n trimestre", 3: "3r trimestr
 function trimesterSummaryContent(subject, level, student, trimester, competencies, reports) {
   const grades = competencies.map(competency => ({
     name: competency.name,
-    grade: getLevelCompetencyTrimesterGrade(data, level, student.id, competency.id, trimester, subject.id)
+    ...getLevelCompetencyTrimesterGradeDetails(data, level, student.id, competency.id, trimester, subject.id)
   }));
   const rated = grades.filter(item => item.grade !== null);
   const average = rated.length ? rated.reduce((total, item) => total + item.grade, 0) / rated.length : null;
+  const source = rated.some(item => item.source === "recovered") ? "recovered"
+    : rated.some(item => item.source === "adapted") ? "adapted" : null;
+  const sourceLabel = value => value === "recovered" ? "Recuperada/millorada"
+    : value === "adapted" ? "Adaptada" : "";
   const first = reports[0]?.report;
   const exempt = isStudentExemptFromSubject(data, student.id, subject.id);
   const rows = [
     [{ text: "Competència", bold: true }, { text: "Nota", bold: true }, { text: "Nivell d'assoliment", bold: true }],
-    ...grades.map(item => [item.name, item.grade === null ? "—" : formatGrade(item.grade), item.grade === null ? "Sense evidències" : gradeAbbreviation(item.grade)])
+    ...grades.map(item => [
+      item.name,
+      item.grade === null ? "—" : `${formatGrade(item.grade)}${item.source ? ` (${sourceLabel(item.source)})` : ""}`,
+      item.grade === null ? "Sense evidències" : gradeAbbreviation(item.grade)
+    ])
   ];
   if (!competencies.length) rows.push([{ text: "Aquest nivell no té competències assignades.", colSpan: 3 }, "", ""]);
   return [
@@ -162,9 +170,9 @@ function trimesterSummaryContent(subject, level, student, trimester, competencie
       { stack: [{ text: "Grup classe", style: "secondary" }, { text: first?.studentGroup || "—", bold: true }] }
     ], columnGap: 12, margin: [0, 0, 0, 18] },
     { text: "Mitjana competencial", style: "heading" },
-    { text: exempt ? "Exempt/a de l'assignatura" : formatGradeWithCode(average), bold: true, fontSize: 16, margin: [0, 2, 0, 16] },
+    { text: exempt ? "Exempt/a de l'assignatura" : `${formatGradeWithCode(average)}${source ? ` · ${sourceLabel(source)}` : ""}`, bold: true, fontSize: 16, margin: [0, 2, 0, 16] },
     { text: "Nivells d'assoliment per competència", style: "heading" },
-    { table: { headerRows: 1, widths: ["*", 50, 110], body: rows }, layout: "lightHorizontalLines" },
+    { table: { headerRows: 1, widths: ["*", 130, 110], body: rows }, layout: "lightHorizontalLines" },
     { text: `${reports.length} ${reports.length === 1 ? "activitat avaluada" : "activitats avaluades"} en aquest trimestre; el detall és a les pàgines següents.`, style: "secondary", margin: [0, 14, 0, 0] }
   ];
 }

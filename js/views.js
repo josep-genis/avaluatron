@@ -13,6 +13,7 @@ import {
   getAssessment as calculateAssessment, getCompetencyGrade as calculateCompetencyGrade,
   getActivityGrade as calculateActivityGrade, getEvidenceScore as calculateEvidenceScore, getActivityCompetencyGrade as calculateActivityCompetencyGrade,
   getLevelCompetencyGrade as calculateLevelCompetencyGrade, getLevelCompetencyTrimesterGrade as calculateLevelCompetencyTrimesterGrade,
+  getLevelCompetencyGradeDetails, getLevelCompetencyTrimesterGradeDetails, getGradeOverrideMode,
   getLevelCompetencyAssessmentProgress,
   getActivityCompetencyContribution, getSequenceCompetencyContribution, getSequenceActivityCompetencyContribution,
   getStudentCompetencyAverage,
@@ -84,6 +85,23 @@ function studentAdaptationBadges(student) {
   return (student.adaptations || []).map(adaptation =>
     `<span class="student-adaptation-badge">${escapeHtml(STUDENT_ADAPTATIONS[adaptation])}</span>`
   ).join("");
+}
+
+function gradeSourceLabel(source) {
+  if (source === "recovered") return "Recuperada/millorada";
+  if (source === "adapted") return "Adaptada";
+  return "";
+}
+
+function gradeBadgeWithSource(grade, source) {
+  const label = gradeSourceLabel(source);
+  return `${gradeBadge(grade)}${grade !== null && label ? ` <span class="badge grade-source-badge">${label}</span>` : ""}`;
+}
+
+function combineGradeSources(results) {
+  if (results.some(result => result.source === "recovered")) return "recovered";
+  if (results.some(result => result.source === "adapted")) return "adapted";
+  return null;
 }
 
 function getAssessment(studentId, activityId) {
@@ -164,9 +182,9 @@ export function getStudentCompetencyEvidenceSummaryMarkup(studentId, subjectId, 
     }
   }
 
-  const grade = calculateLevelCompetencyGrade(data, level, studentId, competencyId, subjectId);
+  const result = getLevelCompetencyGradeDetails(data, level, studentId, competencyId, subjectId);
   return `<div class="competency-evidence-summary">
-    <div class="competency-evidence-summary-heading"><div><strong>${escapeHtml(competency.name)}</strong><span>Qualificació final de la competència</span></div>${gradeBadge(grade)}</div>
+    <div class="competency-evidence-summary-heading"><div><strong>${escapeHtml(competency.name)}</strong><span>Qualificació final de la competència</span></div>${gradeBadgeWithSource(result.grade, result.source)}</div>
     ${evidenceRows.length ? `<div class="competency-evidence-section"><h3>Activitats i evidències</h3><ul>${evidenceRows.join("")}</ul></div>` : ""}
     ${dailyRows.length ? `<div class="competency-evidence-section"><h3>Seguiment diari</h3><ul>${dailyRows.join("")}</ul></div>` : ""}
     ${!evidenceRows.length && !dailyRows.length ? '<div class="empty-state">Encara no hi ha evidències avaluades que contribueixin a aquesta qualificació.</div>' : ""}
@@ -687,9 +705,10 @@ function renderStudentDetail() {
     ))
     .map(level => {
       const competencies = data.competencies.filter(competency => level.competencyIds.includes(competency.id));
-      const grades = competencies
-        .map(competency => getLevelCompetencyGrade(level, student.id, competency.id, subject.id))
-        .filter(grade => grade !== null);
+      const results = competencies
+        .map(competency => getLevelCompetencyGradeDetails(data, level, student.id, competency.id, subject.id))
+        .filter(result => result.grade !== null);
+      const grades = results.map(result => result.grade);
       const average = grades.length ? grades.reduce((total, grade) => total + grade, 0) / grades.length : null;
       const activities = getSequenceActivities(level);
       const assessedActivities = activities.filter(item => {
@@ -703,14 +722,14 @@ function renderStudentDetail() {
           !isStudentExemptFromSubject(data, student.id, subject.id) &&
           areAllActivityEvidencesAssessed(activity, assessment);
       }).length;
-      return { subject, level, average, activities, assessedActivities };
+      return { subject, level, average, source: combineGradeSources(results), activities, assessedActivities };
     })
   );
-  const levelCards = subjectLevels.map(({ subject, level, average, activities, assessedActivities }) => {
+  const levelCards = subjectLevels.map(({ subject, level, average, source, activities, assessedActivities }) => {
     const exempt = isStudentExemptFromSubject(data, student.id, subject.id);
     return `<button class="student-subject-card" type="button" data-open-student-subject="${escapeHtml(subject.id)}" data-student-level-id="${escapeHtml(level.id)}">
       <span class="student-subject-card-copy"><strong>${escapeHtml(subject.name)}</strong><span>${escapeHtml(level.name || "Sense nivell")} · ${escapeHtml(getStudentGroupLabel(student))}</span><small>${exempt ? "Exempt/a de l'assignatura" : `${assessedActivities}/${activities.length} activitats avaluades completament`}</small></span>
-      <span class="student-subject-card-grade"><span>Mitjana</span>${exempt ? '<span class="badge exemption-badge">Exempt/a</span>' : gradeBadge(average)}<span class="student-subject-card-link">Informe ${icon("arrow-right")}</span></span>
+      <span class="student-subject-card-grade"><span>Mitjana</span>${exempt ? '<span class="badge exemption-badge">Exempt/a</span>' : gradeBadgeWithSource(average, source)}<span class="student-subject-card-link">Informe ${icon("arrow-right")}</span></span>
     </button>`;
   }).join("");
   content.innerHTML = `<button class="detail-back" type="button" data-back="students">${icon("arrow-left")} Torna als alumnes</button>
@@ -736,13 +755,14 @@ function renderStudentSubjectReport() {
   const competencies = data.competencies.filter(competency => level.competencyIds.includes(competency.id));
   const competencyGrades = competencies.map(competency => ({
     competency,
-    grade: getLevelCompetencyGrade(level, student.id, competency.id, subject.id),
+    ...getLevelCompetencyGradeDetails(data, level, student.id, competency.id, subject.id),
     progress: getLevelCompetencyAssessmentProgress(data, level, student.id, competency.id, subject.id)
   }));
-  const availableGrades = competencyGrades.map(item => item.grade).filter(grade => grade !== null);
+  const availableGrades = competencyGrades.filter(item => item.grade !== null);
   const average = availableGrades.length
-    ? availableGrades.reduce((total, grade) => total + grade, 0) / availableGrades.length
+    ? availableGrades.reduce((total, result) => total + result.grade, 0) / availableGrades.length
     : null;
+  const averageSource = combineGradeSources(availableGrades);
   const sequenceActivities = getSequenceActivities(level);
   const activityRows = sequenceActivities.map((item, index) => {
     const activity = data.activities.find(record => record.id === item.activityId);
@@ -760,19 +780,23 @@ function renderStudentSubjectReport() {
       Number.isInteger(assessment?.levels[evidence.id]) && assessment.levels[evidence.id] > 0
     ).length;
     const fullyAssessed = areAllActivityEvidencesAssessed(activity, assessment);
+    const activityMode = getGradeOverrideMode(activity, item);
+    const activitySource = assessment?.recovered || activityMode.startsWith("recovery-")
+      ? "recovered"
+      : activityMode === "adaptation" ? "adapted" : null;
     const status = isNonAssessedActivity(activity) ? "Element no avaluable" : exempt ? "Exempt/a de l'assignatura" :
       activityExempt ? "Exempt/a de l'activitat" :
       fullyAssessed ? "Avaluada completament" : `${assessedEvidenceCount}/${evaluationItems.length} ${getEvaluationConfig(activity).itemLabelPlural} avaluades`;
     return `<button class="student-subject-activity" type="button" data-open-student-activity-report="${escapeHtml(student.id)}" data-activity-id="${escapeHtml(activity.id)}" data-report-subject-id="${escapeHtml(subject.id)}">
       <span class="student-subject-activity-number">${String(index + 1).padStart(2, "0")}</span><span class="student-subject-activity-copy"><strong>${escapeHtml(activity.title)}</strong><span>${escapeHtml(situation?.name || "")} · ${escapeHtml(activity.type)} · ${formatDate(activity.date)}</span><small>${status}</small></span>
-      ${isNonAssessedActivity(activity) ? '<span class="badge">No avaluable</span>' : exempt || activityExempt ? '<span class="badge exemption-badge">Exempt/a</span>' : gradeBadge(activityGrade)}${icon("arrow-right", "student-subject-activity-arrow")}
+      ${isNonAssessedActivity(activity) ? '<span class="badge">No avaluable</span>' : exempt || activityExempt ? '<span class="badge exemption-badge">Exempt/a</span>' : gradeBadgeWithSource(activityGrade, activitySource)}${icon("arrow-right", "student-subject-activity-arrow")}
     </button>`;
   }).join("");
-  const competencyRows = competencyGrades.map(({ competency, grade, progress }) => {
+  const competencyRows = competencyGrades.map(({ competency, grade, source, progress }) => {
     const progressLabel = progress === null ? "" : `${progress.toLocaleString("ca-ES", { maximumFractionDigits: 1 })}%`;
     return `<button class="student-subject-competency" type="button" data-open-student-competency-summary="${escapeHtml(student.id)}" data-summary-subject-id="${escapeHtml(subject.id)}" data-summary-level-id="${escapeHtml(level.id)}" data-summary-competency-id="${escapeHtml(competency.id)}">
       <span class="student-subject-competency-details"><strong>${escapeHtml(competency.name)}</strong>
-      ${exempt ? '<span>Exempt/a de l’assignatura</span>' : progress === null ? '<span>Sense evidències avaluables programades</span>' : `<span class="student-competency-progress"><span class="student-competency-progress-label"><span>Percentatge avaluat</span><strong>${progressLabel}</strong></span><span class="progress-track" role="progressbar" aria-label="Percentatge avaluat: ${escapeHtml(competency.name)}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${progress}" aria-valuetext="${progressLabel}"><span class="progress-fill student-competency-progress-fill" style="width:${progress}%"></span></span></span>`}</span>${exempt ? '<span class="badge exemption-badge">Exempt/a</span>' : gradeBadge(grade)}${icon("arrow-right", "student-subject-competency-arrow")}
+      ${exempt ? '<span>Exempt/a de l’assignatura</span>' : progress === null ? '<span>Sense evidències avaluables programades</span>' : `<span class="student-competency-progress"><span class="student-competency-progress-label"><span>Percentatge avaluat</span><strong>${progressLabel}</strong></span><span class="progress-track" role="progressbar" aria-label="Percentatge avaluat: ${escapeHtml(competency.name)}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${progress}" aria-valuetext="${progressLabel}"><span class="progress-fill student-competency-progress-fill" style="width:${progress}%"></span></span></span>`}</span>${exempt ? '<span class="badge exemption-badge">Exempt/a</span>' : gradeBadgeWithSource(grade, source)}${icon("arrow-right", "student-subject-competency-arrow")}
     </button>`;
   }).join("");
   const dailyHistory = exempt ? [] : data.dailyAssessments
@@ -792,7 +816,7 @@ function renderStudentSubjectReport() {
   content.innerHTML = `<button class="detail-back" type="button" data-back="student-subject">${icon("arrow-left")} Torna a les assignatures de ${escapeHtml(studentDisplayName(student))}</button>
     ${pageHeading("REPORT D'ASSIGNATURA", escapeHtml(subject.name), `${escapeHtml(level.name || "Sense nivell")} · ${escapeHtml(getStudentGroupLabel(student))}`, `<button class="button" type="button" data-edit-student="${escapeHtml(student.id)}">${icon("edit-pencil")} Edita alumne</button>`)}
     <div class="student-subject-summary">
-      <section class="student-subject-summary-main"><span class="eyebrow">MITJANA DE L'ASSIGNATURA</span>${exempt ? '<span class="badge exemption-badge">Exempt/a de l’assignatura</span>' : gradeBadge(average)}<p>${exempt ? "L'exempció és activa; les qualificacions registrades es conserven, però no compten en els càlculs." : `${availableGrades.length} de ${competencies.length} competències amb evidències avaluades.`}</p></section>
+      <section class="student-subject-summary-main"><span class="eyebrow">MITJANA DE L'ASSIGNATURA</span>${exempt ? '<span class="badge exemption-badge">Exempt/a de l’assignatura</span>' : gradeBadgeWithSource(average, averageSource)}<p>${exempt ? "L'exempció és activa; les qualificacions registrades es conserven, però no compten en els càlculs." : `${availableGrades.length} de ${competencies.length} competències amb evidències avaluades.`}</p></section>
       <div class="student-subject-summary-metric"><span>Activitats</span><strong>${sequenceActivities.length}</strong></div>
       <div class="student-subject-summary-metric"><span>Avaluades completament</span><strong>${exempt ? "—" : `${sequenceActivities.filter(item => {
         const activity = data.activities.find(record => record.id === item.activityId);
@@ -923,14 +947,15 @@ function buildActivityDistributionChart(grades, average, standardDeviation, cont
     return `<rect class="activity-distribution-bar" x="${x.toFixed(1)}" y="${(baseline - barHeight).toFixed(1)}" width="${barWidth.toFixed(1)}" height="${barHeight.toFixed(1)}" rx="3"><title>${index}–${index + 1}: ${value} alumnes</title></rect>`;
   }).join("");
   const dotsByBin = Array(10).fill(0);
-  const studentPoints = grades.map(({ student, grade }) => {
+  const studentPoints = grades.map(({ student, grade, source }) => {
     const bin = Math.min(9, Math.floor(grade));
     const position = dotsByBin[bin]++;
     const jitter = (position % 7 - 3) * 3.2;
     const row = Math.floor(position / 7);
     const x = Math.max(left + 3, Math.min(right - 3, left + grade / 10 * plotWidth + jitter));
     const y = 168 + row * 6;
-    return `<circle class="activity-distribution-student ${gradeColorClass(grade)}" cx="${x.toFixed(1)}" cy="${y}" r="3.1"><title>${escapeHtml(studentDisplayName(student))}: ${formatGradeWithCode(grade)}</title></circle>`;
+    const sourceLabel = gradeSourceLabel(source);
+    return `<circle class="activity-distribution-student ${gradeColorClass(grade)}" cx="${x.toFixed(1)}" cy="${y}" r="3.1"><title>${escapeHtml(studentDisplayName(student))}: ${formatGradeWithCode(grade)}${sourceLabel ? ` · ${sourceLabel}` : ""}</title></circle>`;
   }).join("");
   return `<div class="activity-distribution-chart-wrap">
     <svg class="activity-distribution-chart" viewBox="0 0 ${width} ${height}" role="img" aria-labelledby="activity-distribution-title activity-distribution-description">
@@ -1636,17 +1661,16 @@ function getSubjectDashboardMarkup(subject, level, students) {
   if (state.subjectDashboardMode !== "competency") state.subjectDashboardMode = "total";
 
   const grades = eligibleStudents.map(student => {
-    const grade = state.subjectDashboardMode === "competency" && state.subjectDashboardCompetencyId
-      ? getLevelCompetencyGrade(level, student.id, state.subjectDashboardCompetencyId, subject.id)
-      : (() => {
-        const competencyGrades = competencies
-          .map(competency => getLevelCompetencyGrade(level, student.id, competency.id, subject.id))
-          .filter(grade => grade !== null);
-        return competencyGrades.length
-          ? competencyGrades.reduce((total, grade) => total + grade, 0) / competencyGrades.length
-          : null;
-      })();
-    return grade === null ? null : { student, grade };
+    const results = state.subjectDashboardMode === "competency" && state.subjectDashboardCompetencyId
+      ? [getLevelCompetencyGradeDetails(data, level, student.id, state.subjectDashboardCompetencyId, subject.id)]
+      : competencies.map(competency =>
+        getLevelCompetencyGradeDetails(data, level, student.id, competency.id, subject.id)
+      );
+    const rated = results.filter(result => result.grade !== null);
+    const grade = rated.length
+      ? rated.reduce((total, result) => total + result.grade, 0) / rated.length
+      : null;
+    return grade === null ? null : { student, grade, source: combineGradeSources(rated) };
   }).filter(Boolean);
 
   const values = grades.map(item => item.grade);
@@ -1753,7 +1777,10 @@ function renderLevelDetail() {
   ).join("");
   const studentRows = students.map(student => {
     const exempt = isStudentExemptFromSubject(data, student.id, subject.id);
-    return `<tr><td><strong>${escapeHtml(studentDisplayName(student))}</strong><br><span class="section-caption">${escapeHtml(getStudentGroupLabel(student))}</span>${exempt ? '<br><span class="badge exemption-badge">Exempt/a de l’assignatura</span>' : ""}</td><td><label class="exemption-control"><input type="checkbox" data-subject-exemption="${escapeHtml(subject.id)}" data-student-id="${escapeHtml(student.id)}" aria-label="Exempció de l'assignatura per a ${escapeHtml(studentDisplayName(student))}" ${exempt ? "checked" : ""}><span>Exempt</span></label></td>${competencies.map(competency => `<td>${gradeBadge(getLevelCompetencyGrade(level, student.id, competency.id, subject.id))}</td>`).join("")}</tr>`;
+    return `<tr><td><strong>${escapeHtml(studentDisplayName(student))}</strong><br><span class="section-caption">${escapeHtml(getStudentGroupLabel(student))}</span>${exempt ? '<br><span class="badge exemption-badge">Exempt/a de l’assignatura</span>' : ""}</td><td><label class="exemption-control"><input type="checkbox" data-subject-exemption="${escapeHtml(subject.id)}" data-student-id="${escapeHtml(student.id)}" aria-label="Exempció de l'assignatura per a ${escapeHtml(studentDisplayName(student))}" ${exempt ? "checked" : ""}><span>Exempt</span></label></td>${competencies.map(competency => {
+      const result = getLevelCompetencyGradeDetails(data, level, student.id, competency.id, subject.id);
+      return `<td>${gradeBadgeWithSource(result.grade, result.source)}</td>`;
+    }).join("")}</tr>`;
   }).join("");
   const offeringRows = allOfferings.map(offer => {
     const year = data.academicYears.find(item => item.id === offer.academicYearId);

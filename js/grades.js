@@ -125,21 +125,27 @@ export function getGradeOverrideMode(activity, item = null) {
   return "";
 }
 
-function getRecoveryCompetencyGrade(data, level, studentId, competencyId, subjectId, target, trimester = null) {
+function getRecoveryCompetencyResult(data, level, studentId, competencyId, subjectId, target, trimester = null) {
   const sequenceItems = target === "course"
     ? getSequenceActivities(level)
     : getTrimesterSequenceItems(level, trimester).filter(item => !isLectureItem(item));
-  let recoveryGrade = null;
+  let weightedScore = 0;
+  let totalContribution = 0;
   for (const item of sequenceItems) {
     const activity = data.activities.find(record => record.id === item.activityId);
+    if (!activity) continue;
     const mode = getGradeOverrideMode(activity, item);
     if (target === "course" ? mode !== "recovery-course" : mode !== "recovery-trimester") {
       if (!isRecoveryActivity(activity) || (activity.recoveryTarget || "trimester") !== target) continue;
     }
     const grade = getActivityCompetencyGrade(data, studentId, activity, competencyId, subjectId);
-    if (grade !== null) recoveryGrade = grade;
+    const contribution = getActivityCompetencyContribution(activity, competencyId);
+    if (grade !== null && contribution > 0) {
+      weightedScore += grade * contribution;
+      totalContribution += contribution;
+    }
   }
-  return recoveryGrade;
+  return totalContribution ? { grade: weightedScore / totalContribution, source: "recovered" } : null;
 }
 
 export function isEvidenceDiscarded(assessment, evidenceId) {
@@ -287,39 +293,37 @@ export function getSubjectDailyCompetencyGrade(data, subjectId, studentId, compe
   return totalContribution ? weightedScore / totalContribution : null;
 }
 
-function getSituationAwareCompetencyGrade(data, level, studentId, competencyId, subjectId, trimester = null) {
+function getSituationAwareCompetencyResult(data, level, studentId, competencyId, subjectId, trimester = null) {
   let weightedScore = 0;
   let totalContribution = 0;
+  let source = null;
   for (const situation of level.situations || []) {
     if (trimester !== null && getSituationTrimester(situation) !== normalizeTrimester(trimester)) continue;
     const items = (situation.activities || []).filter(item => !isLectureItem(item));
-    let overrideItem = null;
-    let overrideMode = "";
-    for (const item of items) {
-      const activity = data.activities.find(record => record.id === item.activityId);
-      const mode = getGradeOverrideMode(activity, item);
-      if (mode === "recovery-situation") {
-        overrideItem = item;
-        overrideMode = mode;
-        break;
+    const overrides = items
+      .map(item => ({
+        item,
+        activity: data.activities.find(record => record.id === item.activityId),
+        mode: getGradeOverrideMode(data.activities.find(record => record.id === item.activityId), item)
+      }))
+      .filter(entry => entry.activity && ["recovery-situation", "adaptation"].includes(entry.mode))
+    const situationHours = getSequenceItemsHours(situation.activities || [], data.activities);
+    const evaluatedOverrides = overrides.map(override => {
+      const grade = getActivityCompetencyGrade(data, studentId, override.activity, competencyId, subjectId);
+      const contribution = getActivityCompetencyContribution(override.activity, competencyId) * situationHours;
+      return { ...override, grade, contribution };
+    }).filter(override => override.grade !== null && override.contribution > 0);
+    const winningMode = evaluatedOverrides.some(override => override.mode === "recovery-situation")
+      ? "recovery-situation"
+      : "adaptation";
+    const winningOverrides = evaluatedOverrides.filter(override => override.mode === winningMode);
+    if (winningOverrides.length) {
+      for (const override of winningOverrides) {
+        weightedScore += override.grade * override.contribution;
+        totalContribution += override.contribution;
       }
-      if (mode === "adaptation" && !overrideItem) {
-        overrideItem = item;
-        overrideMode = mode;
-      }
-    }
-    if (overrideItem) {
-      const activity = data.activities.find(record => record.id === overrideItem.activityId);
-      const grade = getActivityCompetencyGrade(data, studentId, activity, competencyId, subjectId);
-      if (grade !== null && grade !== undefined) {
-        const situationHours = getSequenceItemsHours(situation.activities || [], data.activities);
-        const contribution = getActivityCompetencyContribution(activity, competencyId) * situationHours;
-        if (contribution > 0) {
-          weightedScore += grade * contribution;
-          totalContribution += contribution;
-          continue;
-        }
-      }
+      source = winningMode === "recovery-situation" ? "recovered" : source || "adapted";
+      continue;
     }
     for (const item of items) {
       const activity = data.activities.find(record => record.id === item.activityId);
@@ -336,27 +340,35 @@ function getSituationAwareCompetencyGrade(data, level, studentId, competencyId, 
       }
     }
   }
-  return totalContribution ? weightedScore / totalContribution : null;
+  return totalContribution ? { grade: weightedScore / totalContribution, source } : { grade: null, source: null };
+}
+
+function getCompetencyGradeWithDailyWeight(data, baseGrade, studentId, competencyId, subjectId) {
+  if (!subjectId) return baseGrade;
+  const dailyGrade = getSubjectDailyCompetencyGrade(data, subjectId, studentId, competencyId);
+  const subject = data.subjects.find(item => item.id === subjectId);
+  const dailyWeight = subject?.dailyRubric?.weight;
+  const normalizedDailyWeight = Number.isFinite(Number(dailyWeight))
+    ? Math.max(0, Math.min(100, Number(dailyWeight)))
+    : 0;
+  if (baseGrade !== null && dailyGrade !== null) {
+    return baseGrade * (100 - normalizedDailyWeight) / 100 + dailyGrade * normalizedDailyWeight / 100;
+  }
+  return baseGrade ?? dailyGrade;
+}
+
+export function getLevelCompetencyGradeDetails(data, level, studentId, competencyId, subjectId = null) {
+  if (subjectId && isStudentExemptFromSubject(data, studentId, subjectId)) return { grade: null, source: null };
+  const activityResult = getSituationAwareCompetencyResult(data, level, studentId, competencyId, subjectId);
+  const grade = getCompetencyGradeWithDailyWeight(data, activityResult.grade, studentId, competencyId, subjectId);
+  return getRecoveryCompetencyResult(data, level, studentId, competencyId, subjectId, "course") || {
+    grade,
+    source: activityResult.source
+  };
 }
 
 export function getLevelCompetencyGrade(data, level, studentId, competencyId, subjectId = null) {
-  if (subjectId && isStudentExemptFromSubject(data, studentId, subjectId)) return null;
-  const activityGrade = getSituationAwareCompetencyGrade(data, level, studentId, competencyId, subjectId);
-  const dailyGrade = subjectId ? getSubjectDailyCompetencyGrade(data, subjectId, studentId, competencyId) : null;
-  let grade = activityGrade;
-  if (subjectId) {
-    const subject = data.subjects.find(item => item.id === subjectId);
-    const dailyWeight = subject?.dailyRubric?.weight;
-    const normalizedDailyWeight = Number.isFinite(Number(dailyWeight))
-      ? Math.max(0, Math.min(100, Number(dailyWeight)))
-      : 0;
-    if (activityGrade !== null && dailyGrade !== null) {
-      grade = activityGrade * (100 - normalizedDailyWeight) / 100 + dailyGrade * normalizedDailyWeight / 100;
-    } else {
-      grade = activityGrade ?? dailyGrade;
-    }
-  }
-  return getRecoveryCompetencyGrade(data, level, studentId, competencyId, subjectId, "course") ?? grade;
+  return getLevelCompetencyGradeDetails(data, level, studentId, competencyId, subjectId).grade;
 }
 
 function getDailyAssessmentTrimester(dateValue) {
@@ -367,11 +379,11 @@ function getDailyAssessmentTrimester(dateValue) {
   return 1;
 }
 
-export function getLevelCompetencyTrimesterGrade(data, level, studentId, competencyId, trimester, subjectId = null) {
-  if (subjectId && isStudentExemptFromSubject(data, studentId, subjectId)) return null;
+export function getLevelCompetencyTrimesterGradeDetails(data, level, studentId, competencyId, trimester, subjectId = null) {
+  if (subjectId && isStudentExemptFromSubject(data, studentId, subjectId)) return { grade: null, source: null };
   const targetTrimester = normalizeTrimester(trimester);
-  const activityGrade = getSituationAwareCompetencyGrade(data, level, studentId, competencyId, subjectId, targetTrimester);
-  let grade = activityGrade;
+  const activityResult = getSituationAwareCompetencyResult(data, level, studentId, competencyId, subjectId, targetTrimester);
+  let dailyGrade = null;
   if (subjectId) {
     const subject = data.subjects.find(item => item.id === subjectId);
     if (subject?.dailyRubric && subject.dailyRubric.weight > 0) {
@@ -391,16 +403,27 @@ export function getLevelCompetencyTrimesterGrade(data, level, studentId, compete
           dailyContribution += contribution;
         }
       }
-      const dailyGrade = dailyContribution ? dailyWeightedScore / dailyContribution : null;
-      const dailyWeight = Number(subject.dailyRubric.weight || 0);
-      if (activityGrade !== null && dailyGrade !== null) {
-        grade = activityGrade * (100 - dailyWeight) / 100 + dailyGrade * dailyWeight / 100;
-      } else {
-        grade = activityGrade ?? dailyGrade;
-      }
+      dailyGrade = dailyContribution ? dailyWeightedScore / dailyContribution : null;
     }
   }
-  return getRecoveryCompetencyGrade(data, level, studentId, competencyId, subjectId, "trimester", targetTrimester) ?? grade;
+  let grade = activityResult.grade;
+  if (subjectId) {
+    const subject = data.subjects.find(item => item.id === subjectId);
+    const dailyWeight = Number(subject?.dailyRubric?.weight || 0);
+    if (grade !== null && dailyGrade !== null) {
+      grade = grade * (100 - dailyWeight) / 100 + dailyGrade * dailyWeight / 100;
+    } else {
+      grade = grade ?? dailyGrade;
+    }
+  }
+  return getRecoveryCompetencyResult(data, level, studentId, competencyId, subjectId, "trimester", targetTrimester) || {
+    grade,
+    source: activityResult.source
+  };
+}
+
+export function getLevelCompetencyTrimesterGrade(data, level, studentId, competencyId, trimester, subjectId = null) {
+  return getLevelCompetencyTrimesterGradeDetails(data, level, studentId, competencyId, trimester, subjectId).grade;
 }
 
 export function getLevelCompetencyAssessmentProgress(data, level, studentId, competencyId, subjectId) {

@@ -1,5 +1,8 @@
 import { convertEvaluationItems, getEvaluationConfig, getEvaluationItems } from "../js/assessment.js";
-import { getLevelCompetencyGrade, getLevelCompetencyTrimesterGrade } from "../js/grades.js";
+import {
+  getLevelCompetencyGrade, getLevelCompetencyTrimesterGrade,
+  getLevelCompetencyGradeDetails, getLevelCompetencyTrimesterGradeDetails
+} from "../js/grades.js";
 import { getSequenceTotalHours, isValidSubjectSequenceHours } from "../js/data.js";
 
 const results = document.querySelector("#results");
@@ -135,6 +138,11 @@ try {
     "La recuperació de curs substitueix la nota anual"
   );
   assertEqual(
+    getLevelCompetencyGradeDetails(data, level, "student", "competency", "subject").source,
+    "recovered",
+    "La nota anual identifica la recuperació de curs"
+  );
+  assertEqual(
     getLevelCompetencyTrimesterGrade(data, level, "student", "competency", 1, "subject"),
     3.5,
     "La recuperació de curs no modifica la nota trimestral"
@@ -169,6 +177,82 @@ try {
   assertEqual(getEvaluationConfig(activity).itemCollection, "questions", "El tipus nou reutilitza preguntes");
   assertEqual(getEvaluationItems(activity)[0], originalItem, "El canvi de tipus conserva les preguntes");
   assertEqual(assessment.levels.question, 3, "El canvi de tipus conserva la qualificació");
+
+  data = createData("trimester", 2, false);
+  level = data.subjects[0].levels[0];
+  data.activities.push({
+    id: "adapted",
+    type: "Activitat",
+    evidences: [{ id: "adapted-item", contributions: { competency: 100 }, descriptors: {} }]
+  });
+  level.situations[0].activities.push({ activityId: "adapted", hours: 1, overrideMode: "adaptation" });
+  data.assessments.push({
+    offeringId: "offer",
+    studentId: "student",
+    activityId: "adapted",
+    levels: { "adapted-item": 4 }
+  });
+  assertEqual(
+    getLevelCompetencyTrimesterGradeDetails(data, level, "student", "competency", 1, "subject").source,
+    "adapted",
+    "La nota trimestral identifica l'adaptació quan no hi ha recuperació avaluada"
+  );
+  assertEqual(
+    getLevelCompetencyTrimesterGrade(data, level, "student", "competency", 1, "subject"),
+    10,
+    "La nota trimestral usa l'evidència avaluada de l'adaptació"
+  );
+  assertEqual(
+    getLevelCompetencyGrade(data, level, "student", "competency", "subject"),
+    8.75,
+    "La mitjana d'assignatura combina l'adaptació amb les situacions normals"
+  );
+  assertEqual(
+    getLevelCompetencyGradeDetails(data, level, "student", "competency", "subject").source,
+    "adapted",
+    "La nota d'assignatura identifica l'adaptació"
+  );
+  data.assessments.push({
+    offeringId: "offer",
+    studentId: "student",
+    activityId: "recovery",
+    levels: { "recovery-item": 2 },
+    recovered: false
+  });
+  data.activities.push({
+    id: "recovery-2",
+    type: "Recuperació / millora",
+    recoveryTarget: "trimester",
+    questions: [{
+      id: "recovery-item-2",
+      contributions: { competency: 100 },
+      answerKey: "",
+      questionFormat: "desenvolupament"
+    }]
+  });
+  level.situations[0].activities.push({ activityId: "recovery-2", hours: 1 });
+  data.assessments.push({
+    offeringId: "offer",
+    studentId: "student",
+    activityId: "recovery-2",
+    levels: { "recovery-item-2": 4 },
+    recovered: false
+  });
+  assertEqual(
+    getLevelCompetencyTrimesterGrade(data, level, "student", "competency", 1, "subject"),
+    7.5,
+    "La mitjana trimestral agrega les contribucions de les recuperacions avaluades"
+  );
+  assertEqual(
+    getLevelCompetencyTrimesterGradeDetails(data, level, "student", "competency", 1, "subject").source,
+    "recovered",
+    "La recuperació té prioritat sobre l'adaptació i queda identificada"
+  );
+  assertEqual(
+    getLevelCompetencyGrade(data, level, "student", "competency", "subject"),
+    8.75,
+    "La recuperació trimestral no canvia la mitjana d'assignatura"
+  );
 
   data = createData("trimester");
   level = data.subjects[0].levels[0];
