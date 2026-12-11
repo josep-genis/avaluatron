@@ -644,6 +644,19 @@ h1 { margin-bottom: 7px; font: 700 27px "Manrope", sans-serif; letter-spacing: -
 .activity-distribution-axis, .activity-distribution-tick { stroke: var(--muted); stroke-width: 1; }
 .activity-distribution-axis-label { fill: var(--muted); font: 10px "DM Sans", sans-serif; }
 .activity-distribution-empty-label { fill: var(--muted); font: 12px "DM Sans", sans-serif; }
+.competency-trend-chart-wrap { min-width: 0; }
+.competency-trend-chart { display: block; width: 100%; max-width: 900px; height: auto; margin: 0 auto; }
+.competency-trend-grid { stroke: var(--line); stroke-width: 1; }
+.competency-trend-axis-label { fill: var(--muted); font: 10px "DM Sans", sans-serif; }
+.competency-trend-axis-trimester { font-weight: 600; }
+.competency-trend-line { fill: none; stroke-linecap: round; stroke-linejoin: round; }
+.competency-trend-dot { stroke: var(--surface); stroke-width: 2; }
+.competency-trend-average { fill: none; stroke-linecap: round; stroke-linejoin: round; }
+.competency-trend-average-dot { fill: #111827; stroke: var(--surface); stroke-width: 2; }
+.competency-trend-legend { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px 14px; margin-top: 8px; color: var(--text-2); font-size: 9px; }
+.competency-trend-legend span { display: inline-flex; align-items: center; gap: 5px; }
+.competency-trend-legend i { width: 12px; height: 3px; border-radius: 2px; }
+.competency-trend-average-legend { height: 4px !important; background: #111827; border-top: 1px dashed var(--surface); }
 .activity-distribution-student { stroke: white; stroke-width: 1; }
 .activity-distribution-student.grade-warning { fill: var(--danger); }
 .activity-distribution-student.grade-developing { fill: var(--warn); }
