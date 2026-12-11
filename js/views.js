@@ -1811,10 +1811,19 @@ function renderLevelDetail() {
   ).join("");
   const studentRows = students.map(student => {
     const exempt = isStudentExemptFromSubject(data, student.id, subject.id);
+    const competencyResults = exempt ? [] : competencies.map(competency =>
+      getLevelCompetencyGradeDetails(data, level, student.id, competency.id, subject.id)
+    );
+    const ratedResults = competencyResults.filter(result => result.grade !== null);
+    const competencyAverage = ratedResults.length
+      ? ratedResults.reduce((total, result) => total + result.grade, 0) / ratedResults.length
+      : null;
     return `<tr><td><strong>${escapeHtml(studentDisplayName(student))}</strong><br><span class="section-caption">${escapeHtml(getStudentGroupLabel(student))}</span>${exempt ? '<br><span class="badge exemption-badge">Exempt/a de l’assignatura</span>' : ""}</td><td><label class="exemption-control"><input type="checkbox" data-subject-exemption="${escapeHtml(subject.id)}" data-student-id="${escapeHtml(student.id)}" aria-label="Exempció de l'assignatura per a ${escapeHtml(studentDisplayName(student))}" ${exempt ? "checked" : ""}><span>Exempt</span></label></td>${competencies.map(competency => {
-      const result = getLevelCompetencyGradeDetails(data, level, student.id, competency.id, subject.id);
+      const result = exempt
+        ? { grade: null, source: null }
+        : getLevelCompetencyGradeDetails(data, level, student.id, competency.id, subject.id);
       return `<td>${gradeBadgeWithSource(result.grade, result.source)}</td>`;
-    }).join("")}</tr>`;
+    }).join("")}<td>${gradeBadge(competencyAverage)}</td></tr>`;
   }).join("");
   const offeringRows = allOfferings.map(offer => {
     const year = data.academicYears.find(item => item.id === offer.academicYearId);
@@ -1859,7 +1868,7 @@ function renderLevelDetail() {
       ${!isValidSubjectSequenceHours(level, data.activities) ? '<div class="warning-banner">Falten definicions de durada: aquesta seqüència suma ' + escapeHtml(getSequenceTotalHours(level, data.activities).toLocaleString("ca-ES")) + ' h. Els valors possibles són 11 h, 22 h i 33 h.</div>' : ""}
       ${competencies.length ? `<div class="table-wrap"><table class="assessment-table"><thead><tr><th>Competència</th><th>1r trimestre</th><th>2n trimestre</th><th>3r trimestre</th></tr></thead><tbody>${trimesterGradeRows}</tbody></table></div>` : '<div class="empty-state">Aquest nivell encara no té competències assignades.</div>'}</section>
     <section class="panel" style="margin-top:14px"><div class="panel-heading"><div><h2 class="section-title">Seguiment de l'alumnat</h2><span class="section-caption">Resultat de cada alumne a les competències d'aquesta assignatura</span></div></div>
-      ${students.length ? `<div class="table-wrap"><table class="assessment-table subject-student-table"><thead><tr><th>Alumne</th><th>Exempció</th>${competencies.map(competency => `<th>${escapeHtml(competency.name)}</th>`).join("")}</tr></thead><tbody>${studentRows}</tbody></table></div>` : `<div class="empty-state"><strong>Sense dades per mostrar</strong>Assigna alumnes a un grup classe d'aquest nivell.</div>`}</section>`;
+      ${students.length ? `<div class="table-wrap"><table class="assessment-table subject-student-table"><thead><tr><th>Alumne</th><th>Exempció</th>${competencies.map(competency => `<th>${escapeHtml(competency.name)}</th>`).join("")}<th>Mitjana competencial</th></tr></thead><tbody>${studentRows}</tbody></table></div>` : `<div class="empty-state"><strong>Sense dades per mostrar</strong>Assigna alumnes a un grup classe d'aquest nivell.</div>`}</section>`;
 }
 
 function sequenceHoursText(item) {
