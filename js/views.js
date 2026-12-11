@@ -710,6 +710,19 @@ function renderStudentDetail() {
         .filter(result => result.grade !== null);
       const grades = results.map(result => result.grade);
       const average = grades.length ? grades.reduce((total, grade) => total + grade, 0) / grades.length : null;
+      const trimesterAverages = [1, 2, 3].map(trimester => {
+        const trimesterResults = competencies.map(competency =>
+          getLevelCompetencyTrimesterGradeDetails(data, level, student.id, competency.id, trimester, subject.id)
+        );
+        const rated = trimesterResults.filter(result => result.grade !== null);
+        return {
+          trimester,
+          grade: rated.length
+            ? rated.reduce((total, result) => total + result.grade, 0) / rated.length
+            : null,
+          source: combineGradeSources(rated)
+        };
+      });
       const activities = getSequenceActivities(level);
       const assessedActivities = activities.filter(item => {
         const activity = data.activities.find(record => record.id === item.activityId);
@@ -722,13 +735,16 @@ function renderStudentDetail() {
           !isStudentExemptFromSubject(data, student.id, subject.id) &&
           areAllActivityEvidencesAssessed(activity, assessment);
       }).length;
-      return { subject, level, average, source: combineGradeSources(results), activities, assessedActivities };
+      return { subject, level, average, source: combineGradeSources(results), trimesterAverages, activities, assessedActivities };
     })
   );
-  const levelCards = subjectLevels.map(({ subject, level, average, source, activities, assessedActivities }) => {
+  const levelCards = subjectLevels.map(({ subject, level, average, source, trimesterAverages, activities, assessedActivities }) => {
     const exempt = isStudentExemptFromSubject(data, student.id, subject.id);
+    const trimesterMarkup = trimesterAverages.map(({ trimester, grade, source: trimesterSource }) =>
+      `<span><strong>${trimester}T</strong> ${grade === null ? "—" : formatGrade(grade)}${gradeSourceLabel(trimesterSource) ? ` · ${gradeSourceLabel(trimesterSource)}` : ""}</span>`
+    ).join("");
     return `<button class="student-subject-card" type="button" data-open-student-subject="${escapeHtml(subject.id)}" data-student-level-id="${escapeHtml(level.id)}">
-      <span class="student-subject-card-copy"><strong>${escapeHtml(subject.name)}</strong><span>${escapeHtml(level.name || "Sense nivell")} · ${escapeHtml(getStudentGroupLabel(student))}</span><small>${exempt ? "Exempt/a de l'assignatura" : `${assessedActivities}/${activities.length} activitats avaluades completament`}</small></span>
+      <span class="student-subject-card-copy"><strong>${escapeHtml(subject.name)}</strong><span>${escapeHtml(level.name || "Sense nivell")} · ${escapeHtml(getStudentGroupLabel(student))}</span><small>${exempt ? "Exempt/a de l'assignatura" : `${assessedActivities}/${activities.length} activitats avaluades completament`}</small><span class="student-subject-card-trimesters">${trimesterMarkup}</span></span>
       <span class="student-subject-card-grade"><span>Mitjana</span>${exempt ? '<span class="badge exemption-badge">Exempt/a</span>' : gradeBadgeWithSource(average, source)}<span class="student-subject-card-link">Informe ${icon("arrow-right")}</span></span>
     </button>`;
   }).join("");
@@ -763,6 +779,22 @@ function renderStudentSubjectReport() {
     ? availableGrades.reduce((total, result) => total + result.grade, 0) / availableGrades.length
     : null;
   const averageSource = combineGradeSources(availableGrades);
+  const trimesterCards = [1, 2, 3].map(trimester => {
+    const results = competencies.map(competency => ({
+      competency,
+      ...getLevelCompetencyTrimesterGradeDetails(data, level, student.id, competency.id, trimester, subject.id)
+    }));
+    const rated = results.filter(result => result.grade !== null);
+    const trimesterAverage = rated.length
+      ? rated.reduce((total, result) => total + result.grade, 0) / rated.length
+      : null;
+    return `<article class="record-card">
+      <div class="record-card-top"><h3>${trimester === 1 ? "1r trimestre" : trimester === 2 ? "2n trimestre" : "3r trimestre"}</h3>${gradeBadgeWithSource(trimesterAverage, combineGradeSources(rated))}</div>
+      <div>${results.map(({ competency, grade, source }) =>
+        `<div class="record-footer"><span>${escapeHtml(competency.name)}</span>${gradeBadgeWithSource(grade, source)}</div>`
+      ).join("") || '<p class="grade-empty">Sense competències assignades</p>'}</div>
+    </article>`;
+  }).join("");
   const sequenceActivities = getSequenceActivities(level);
   const activityRows = sequenceActivities.map((item, index) => {
     const activity = data.activities.find(record => record.id === item.activityId);
@@ -829,6 +861,8 @@ function renderStudentSubjectReport() {
           areAllActivityEvidencesAssessed(activity, assessment);
       }).length}`}</strong></div>
     </div>
+    <section class="panel student-subject-report-section"><div class="panel-heading"><div><h2 class="section-title">Notes per trimestre</h2><span class="section-caption">Mitjana competencial i notes de cada competència, segons les activitats avaluades en cada període.</span></div></div>
+      <div class="card-grid">${trimesterCards}</div></section>
     <section class="panel student-subject-report-section"><div class="panel-heading"><div><h2 class="section-title">Progrés per competència</h2><span class="section-caption">Qualificació i percentatge avaluat segons la contribució de les evidències i les hores de les activitats.</span></div></div>
       ${competencyRows || '<div class="empty-state">Aquest nivell encara no té competències assignades.</div>'}</section>
     <section class="panel student-subject-report-section"><div class="panel-heading"><div><h2 class="section-title">Activitats i evidències</h2><span class="section-caption">Obre una activitat per consultar el report detallat de les evidències.</span></div><span class="badge">${sequenceActivities.length}</span></div>

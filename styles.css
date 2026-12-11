@@ -294,6 +294,9 @@ h1 { margin-bottom: 7px; font: 700 27px "Manrope", sans-serif; letter-spacing: -
 .student-subject-card-copy, .student-subject-card-grade { display: grid; min-width: 0; gap: 5px; }
 .student-subject-card-copy strong { color: var(--ink); font: 700 12px "Manrope", sans-serif; }
 .student-subject-card-copy > span, .student-subject-card-copy small { color: var(--muted); font-size: 9px; }
+.student-subject-card-trimesters { display: flex; flex-wrap: wrap; gap: 4px 10px; }
+.student-subject-card-trimesters > span { color: var(--muted); font-size: 8px; }
+.student-subject-card-trimesters strong { color: var(--ink); }
 .student-subject-card-grade { justify-items: end; }
 .student-subject-card-grade > span:first-child { color: var(--muted); font-size: 8px; }
 .student-subject-card-link { display: inline-flex; align-items: center; gap: 4px; color: var(--green); font-size: 9px; font-weight: 700; }

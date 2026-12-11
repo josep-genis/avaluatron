@@ -306,7 +306,7 @@ function getSituationAwareCompetencyResult(data, level, studentId, competencyId,
         activity: data.activities.find(record => record.id === item.activityId),
         mode: getGradeOverrideMode(data.activities.find(record => record.id === item.activityId), item)
       }))
-      .filter(entry => entry.activity && ["recovery-situation", "adaptation"].includes(entry.mode))
+      .filter(entry => entry.activity && ["recovery-situation", "adaptation"].includes(entry.mode));
     const situationHours = getSequenceItemsHours(situation.activities || [], data.activities);
     const evaluatedOverrides = overrides.map(override => {
       const grade = getActivityCompetencyGrade(data, studentId, override.activity, competencyId, subjectId);
