@@ -215,23 +215,46 @@ export function getEvidenceScore(data, activity, studentId, offeringId, evidence
 }
 
 export function getCompetencyGrade(data, studentId, competencyId) {
+  return getCompetencyGradeDetails(data, studentId, competencyId).grade;
+}
+
+function getLevelCompetencyContributionWeight(data, level, competencyId) {
+  const normalContribution = getSequenceCompetencyContribution(data, level, competencyId);
+  if (normalContribution > 0) return normalContribution;
+  const overrideContributions = getSequenceActivities(level)
+    .filter(item => isSequenceOverrideItem(item, data.activities))
+    .map(item => data.activities.find(activity => activity.id === item.activityId))
+    .filter(Boolean)
+    .map(activity => getActivityCompetencyContribution(activity, competencyId))
+    .filter(contribution => contribution > 0);
+  return overrideContributions.length
+    ? overrideContributions.reduce((total, contribution) => total + contribution, 0) / overrideContributions.length
+    : 1;
+}
+
+export function getCompetencyGradeDetails(data, studentId, competencyId) {
   let weightedScore = 0;
   let totalWeight = 0;
-  for (const activity of data.activities) {
-    for (const offering of getRelevantOfferings(data, activity.id, studentId)) {
-      if (isStudentExemptFromActivity(data, studentId, activity.id) ||
-        isStudentExemptFromSubject(data, studentId, offering.subjectId)) continue;
-      for (const evidence of getEvaluationItems(activity)) {
-        const score = getEvidenceScore(data, activity, studentId, offering.id, evidence.id);
-        const contribution = Number(evidence.contributions[competencyId] || 0);
-        if (contribution > 0 && score !== null) {
-          weightedScore += score * contribution;
-          totalWeight += contribution;
-        }
-      }
+  let source = null;
+  for (const subject of data.subjects) {
+    for (const level of subject.levels) {
+      if (!level.competencyIds.includes(competencyId) ||
+        !getLevelOffers(data, level.id, subject.id).some(offer =>
+          isStudentAssociatedWithOffering(data, offer, studentId)
+        )) continue;
+      const result = getLevelCompetencyGradeDetails(data, level, studentId, competencyId, subject.id);
+      if (result.grade === null) continue;
+      const weight = getLevelCompetencyContributionWeight(data, level, competencyId);
+      weightedScore += result.grade * weight;
+      totalWeight += weight;
+      if (result.source === "recovered") source = "recovered";
+      else if (result.source === "adapted" && source !== "recovered") source = "adapted";
     }
   }
-  return totalWeight ? weightedScore / totalWeight : null;
+  return {
+    grade: totalWeight ? weightedScore / totalWeight : null,
+    source
+  };
 }
 
 export function getActivityGrade(data, studentId, activity, subjectId = null, offeringId = null) {
@@ -466,18 +489,18 @@ export function getStudentCompetencyAverage(data, studentId) {
     .map(level => ({ subject, level }))
   );
 
-  if (subjectLevels.length === 1) {
-    const { subject, level } = subjectLevels[0];
+  const subjectGrades = subjectLevels.map(({ subject, level }) => {
     const grades = data.competencies
-      .filter(competency => level.competencyIds.includes(competency.id))
+      .filter(competency => competency.competencyType !== "transversal" &&
+        level.competencyIds.includes(competency.id))
       .map(competency => getLevelCompetencyGrade(data, level, studentId, competency.id, subject.id))
       .filter(grade => grade !== null);
     return grades.length ? grades.reduce((total, grade) => total + grade, 0) / grades.length : null;
-  }
-
-  const grades = data.competencies
-    .map(competency => getCompetencyGrade(data, studentId, competency.id))
-    .filter(grade => grade !== null);
+  });
+  const transversalGrades = data.competencies
+    .filter(competency => competency.competencyType === "transversal")
+    .map(competency => getCompetencyGrade(data, studentId, competency.id));
+  const grades = [...subjectGrades, ...transversalGrades].filter(grade => grade !== null);
   return grades.length ? grades.reduce((total, grade) => total + grade, 0) / grades.length : null;
 }
 

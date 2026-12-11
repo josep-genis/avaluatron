@@ -1,7 +1,8 @@
 import { convertEvaluationItems, getEvaluationConfig, getEvaluationItems } from "../js/assessment.js";
 import {
   getLevelCompetencyGrade, getLevelCompetencyTrimesterGrade,
-  getLevelCompetencyGradeDetails, getLevelCompetencyTrimesterGradeDetails
+  getLevelCompetencyGradeDetails, getLevelCompetencyTrimesterGradeDetails,
+  getCompetencyGrade, getCompetencyGradeDetails, getStudentCompetencyAverage
 } from "../js/grades.js";
 import { getSequenceTotalHours, isValidSubjectSequenceHours } from "../js/data.js";
 
@@ -101,7 +102,70 @@ function createData(recoveryTarget, recoveryLevel = 2, recoveryAssessed = true) 
   };
 }
 
+function createCompetencyTypeData() {
+  const createLevel = (id, activityId, specificCompetencyId) => ({
+    id,
+    competencyIds: [specificCompetencyId, "transversal"],
+    situations: [{ trimester: 1, activities: [{ activityId, hours: 1 }] }]
+  });
+  return {
+    currentAcademicYearId: "year",
+    students: [{
+      id: "student",
+      enrollments: [{ academicYearId: "year", classGroupId: "group-a", additionalGroupIds: ["group-b"] }]
+    }],
+    competencies: [
+      { id: "specific-a", competencyType: "specific" },
+      { id: "specific-b", competencyType: "specific" },
+      { id: "transversal", competencyType: "transversal" }
+    ],
+    subjects: [
+      { id: "subject-a", levels: [createLevel("level-a", "activity-a", "specific-a")] },
+      { id: "subject-b", levels: [createLevel("level-b", "activity-b", "specific-b")] }
+    ],
+    teachingOffers: [
+      {
+        id: "offer-a", subjectId: "subject-a", levelId: "level-a", academicYearId: "year",
+        status: "active", classGroupIds: ["group-a"], additionalGroupIds: []
+      },
+      {
+        id: "offer-b", subjectId: "subject-b", levelId: "level-b", academicYearId: "year",
+        status: "active", classGroupIds: [], additionalGroupIds: ["group-b"]
+      }
+    ],
+    activities: [
+      {
+        id: "activity-a", type: "Activitat",
+        evidences: [{ id: "evidence-a", contributions: { "specific-a": 100, transversal: 100 }, descriptors: {} }]
+      },
+      {
+        id: "activity-b", type: "Activitat",
+        evidences: [{ id: "evidence-b", contributions: { "specific-b": 100, transversal: 300 }, descriptors: {} }]
+      }
+    ],
+    assessments: [
+      { offeringId: "offer-a", studentId: "student", activityId: "activity-a", levels: { "evidence-a": 1 } },
+      { offeringId: "offer-b", studentId: "student", activityId: "activity-b", levels: { "evidence-b": 3 } }
+    ],
+    subjectExemptions: [],
+    activityExemptions: [],
+    dailyAssessments: []
+  };
+}
+
 try {
+  const competencyData = createCompetencyTypeData();
+  assertEqual(
+    getCompetencyGrade(competencyData, "student", "transversal"),
+    6.25,
+    "La nota transversal agrega les contribucions ponderades de totes les assignatures"
+  );
+  assertEqual(
+    getStudentCompetencyAverage(competencyData, "student"),
+    65 / 12,
+    "La mitjana general agrupa les específiques per assignatura i afegeix la transversal agregada"
+  );
+
   let data = createData("trimester");
   let level = data.subjects[0].levels[0];
   assertEqual(
@@ -211,6 +275,12 @@ try {
     getLevelCompetencyGradeDetails(data, level, "student", "competency", "subject").source,
     "adapted",
     "La nota d'assignatura identifica l'adaptació"
+  );
+  level.competencyIds = ["competency"];
+  assertEqual(
+    getCompetencyGradeDetails(data, "student", "competency").source,
+    "adapted",
+    "La nota transversal o global conserva la marca d'adaptació"
   );
   data.assessments.push({
     offeringId: "offer",

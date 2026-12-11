@@ -11,6 +11,7 @@ import {
 import {
   SCORE_BY_LEVEL, LEVEL_LABELS, NOT_SUBMITTED_LEVEL, NOT_SUBMITTED_LABEL, DISCARDED_LEVEL, DISCARDED_LABEL,
   getAssessment as calculateAssessment, getCompetencyGrade as calculateCompetencyGrade,
+  getCompetencyGradeDetails as calculateCompetencyGradeDetails,
   getActivityGrade as calculateActivityGrade, getEvidenceScore as calculateEvidenceScore, getActivityCompetencyGrade as calculateActivityCompetencyGrade,
   getLevelCompetencyGrade as calculateLevelCompetencyGrade, getLevelCompetencyTrimesterGrade as calculateLevelCompetencyTrimesterGrade,
   getLevelCompetencyGradeDetails, getLevelCompetencyTrimesterGradeDetails, getGradeOverrideMode,
@@ -705,13 +706,14 @@ function renderStudentDetail() {
     ))
     .map(level => {
       const competencies = data.competencies.filter(competency => level.competencyIds.includes(competency.id));
-      const results = competencies
+      const specificCompetencies = competencies.filter(competency => competency.competencyType !== "transversal");
+      const results = specificCompetencies
         .map(competency => getLevelCompetencyGradeDetails(data, level, student.id, competency.id, subject.id))
         .filter(result => result.grade !== null);
       const grades = results.map(result => result.grade);
       const average = grades.length ? grades.reduce((total, grade) => total + grade, 0) / grades.length : null;
       const trimesterAverages = [1, 2, 3].map(trimester => {
-        const trimesterResults = competencies.map(competency =>
+        const trimesterResults = specificCompetencies.map(competency =>
           getLevelCompetencyTrimesterGradeDetails(data, level, student.id, competency.id, trimester, subject.id)
         );
         const rated = trimesterResults.filter(result => result.grade !== null);
@@ -748,10 +750,30 @@ function renderStudentDetail() {
       <span class="student-subject-card-grade"><span>Mitjana</span>${exempt ? '<span class="badge exemption-badge">Exempt/a</span>' : gradeBadgeWithSource(average, source)}<span class="student-subject-card-link">Informe ${icon("arrow-right")}</span></span>
     </button>`;
   }).join("");
+  const transversalCompetencies = data.competencies.filter(competency =>
+    competency.competencyType === "transversal" &&
+    subjectLevels.some(({ level }) => level.competencyIds.includes(competency.id))
+  );
+  const transversalResults = transversalCompetencies.map(competency => ({
+    competency,
+    ...calculateCompetencyGradeDetails(data, student.id, competency.id)
+  }));
+  const ratedTransversals = transversalResults.filter(result => result.grade !== null);
+  const transversalAverage = ratedTransversals.length
+    ? ratedTransversals.reduce((total, result) => total + result.grade, 0) / ratedTransversals.length
+    : null;
+  const transversalCard = transversalCompetencies.length ? `<article class="student-subject-card student-transversal-card">
+    <span class="student-subject-card-copy"><strong>Competències transversals</strong><span>Avaluades a través de les assignatures cursades</span>
+      <span class="student-transversal-competencies">${transversalResults.map(({ competency, grade, source }) =>
+        `<span><strong>${escapeHtml(competency.name)}</strong>${gradeBadgeWithSource(grade, source)}</span>`
+      ).join("")}</span>
+    </span>
+    <span class="student-subject-card-grade"><span>Mitjana transversal</span>${gradeBadgeWithSource(transversalAverage, combineGradeSources(ratedTransversals))}</span>
+  </article>` : "";
   content.innerHTML = `<button class="detail-back" type="button" data-back="students">${icon("arrow-left")} Torna als alumnes</button>
     ${pageHeading("PERFIL D'ALUMNE", escapeHtml(studentDisplayName(student)), `${getStudentGroupLabel(student)} · Assignatures i nivells actuals${student.adaptations?.length ? ` · ${student.adaptations.map(adaptation => STUDENT_ADAPTATIONS[adaptation]).join(", ")}` : ""}`, `<button class="button" type="button" data-edit-student="${student.id}">${icon("edit-pencil")} Edita alumne</button>`)}
-    <section class="panel"><div class="panel-heading"><div><h2 class="section-title">Assignatures que cursa</h2><span class="section-caption">Obre un nivell per consultar el report de l'assignatura, les competències i les activitats.</span></div><span class="badge">${subjectLevels.length} ${subjectLevels.length === 1 ? "nivell" : "nivells"}</span></div>
-      ${levelCards ? `<div class="student-subject-list">${levelCards}</div>` : emptyState("Cap nivell assignat", "Aquest alumne encara no té cap assignatura vinculada al seu grup classe.")}</section>`;
+    <section class="panel"><div class="panel-heading"><div><h2 class="section-title">Assignatures i competències</h2><span class="section-caption">Les mitjanes d'assignatura inclouen les competències específiques; les transversals s'agreguen entre les assignatures cursades.</span></div><span class="badge">${subjectLevels.length + (transversalCard ? 1 : 0)} ${(subjectLevels.length + (transversalCard ? 1 : 0)) === 1 ? "element" : "elements"}</span></div>
+      ${levelCards || transversalCard ? `<div class="student-subject-list">${levelCards}${transversalCard}</div>` : emptyState("Cap nivell assignat", "Aquest alumne encara no té cap assignatura vinculada al seu grup classe.")}</section>`;
 }
 
 function renderStudentSubjectReport() {
@@ -774,7 +796,8 @@ function renderStudentSubjectReport() {
     ...getLevelCompetencyGradeDetails(data, level, student.id, competency.id, subject.id),
     progress: getLevelCompetencyAssessmentProgress(data, level, student.id, competency.id, subject.id)
   }));
-  const availableGrades = competencyGrades.filter(item => item.grade !== null);
+  const specificCompetencyGrades = competencyGrades.filter(item => item.competency.competencyType !== "transversal");
+  const availableGrades = specificCompetencyGrades.filter(item => item.grade !== null);
   const average = availableGrades.length
     ? availableGrades.reduce((total, result) => total + result.grade, 0) / availableGrades.length
     : null;
@@ -785,11 +808,12 @@ function renderStudentSubjectReport() {
       ...getLevelCompetencyTrimesterGradeDetails(data, level, student.id, competency.id, trimester, subject.id)
     }));
     const rated = results.filter(result => result.grade !== null);
-    const trimesterAverage = rated.length
-      ? rated.reduce((total, result) => total + result.grade, 0) / rated.length
+    const ratedSpecific = rated.filter(result => result.competency.competencyType !== "transversal");
+    const trimesterAverage = ratedSpecific.length
+      ? ratedSpecific.reduce((total, result) => total + result.grade, 0) / ratedSpecific.length
       : null;
     return `<article class="record-card">
-      <div class="record-card-top"><h3>${trimester === 1 ? "1r trimestre" : trimester === 2 ? "2n trimestre" : "3r trimestre"}</h3>${gradeBadgeWithSource(trimesterAverage, combineGradeSources(rated))}</div>
+      <div class="record-card-top"><h3>${trimester === 1 ? "1r trimestre" : trimester === 2 ? "2n trimestre" : "3r trimestre"}</h3>${gradeBadgeWithSource(trimesterAverage, combineGradeSources(ratedSpecific))}</div>
       <div>${results.map(({ competency, grade, source }) =>
         `<div class="record-footer"><span>${escapeHtml(competency.name)}</span>${gradeBadgeWithSource(grade, source)}</div>`
       ).join("") || '<p class="grade-empty">Sense competències assignades</p>'}</div>
@@ -848,7 +872,7 @@ function renderStudentSubjectReport() {
   content.innerHTML = `<button class="detail-back" type="button" data-back="student-subject">${icon("arrow-left")} Torna a les assignatures de ${escapeHtml(studentDisplayName(student))}</button>
     ${pageHeading("REPORT D'ASSIGNATURA", escapeHtml(subject.name), `${escapeHtml(level.name || "Sense nivell")} · ${escapeHtml(getStudentGroupLabel(student))}`, `<button class="button" type="button" data-edit-student="${escapeHtml(student.id)}">${icon("edit-pencil")} Edita alumne</button>`)}
     <div class="student-subject-summary">
-      <section class="student-subject-summary-main"><span class="eyebrow">MITJANA DE L'ASSIGNATURA</span>${exempt ? '<span class="badge exemption-badge">Exempt/a de l’assignatura</span>' : gradeBadgeWithSource(average, averageSource)}<p>${exempt ? "L'exempció és activa; les qualificacions registrades es conserven, però no compten en els càlculs." : `${availableGrades.length} de ${competencies.length} competències amb evidències avaluades.`}</p></section>
+      <section class="student-subject-summary-main"><span class="eyebrow">MITJANA DE L'ASSIGNATURA</span>${exempt ? '<span class="badge exemption-badge">Exempt/a de l’assignatura</span>' : gradeBadgeWithSource(average, averageSource)}<p>${exempt ? "L'exempció és activa; les qualificacions registrades es conserven, però no compten en els càlculs." : `${availableGrades.length} de ${specificCompetencyGrades.length} competències específiques amb evidències avaluades.`}</p></section>
       <div class="student-subject-summary-metric"><span>Activitats</span><strong>${sequenceActivities.length}</strong></div>
       <div class="student-subject-summary-metric"><span>Avaluades completament</span><strong>${exempt ? "—" : `${sequenceActivities.filter(item => {
         const activity = data.activities.find(record => record.id === item.activityId);
@@ -861,7 +885,7 @@ function renderStudentSubjectReport() {
           areAllActivityEvidencesAssessed(activity, assessment);
       }).length}`}</strong></div>
     </div>
-    <section class="panel student-subject-report-section"><div class="panel-heading"><div><h2 class="section-title">Notes per trimestre</h2><span class="section-caption">Mitjana competencial i notes de cada competència, segons les activitats avaluades en cada període.</span></div></div>
+    <section class="panel student-subject-report-section"><div class="panel-heading"><div><h2 class="section-title">Notes per trimestre</h2><span class="section-caption">La mitjana de l'assignatura agrupa les competències específiques; també s'hi mostren les notes transversals.</span></div></div>
       <div class="card-grid">${trimesterCards}</div></section>
     <section class="panel student-subject-report-section"><div class="panel-heading"><div><h2 class="section-title">Progrés per competència</h2><span class="section-caption">Qualificació i percentatge avaluat segons la contribució de les evidències i les hores de les activitats.</span></div></div>
       ${competencyRows || '<div class="empty-state">Aquest nivell encara no té competències assignades.</div>'}</section>
@@ -1660,7 +1684,10 @@ function renderSubjectDetail() {
     const competencies = data.competencies.filter(competency => level.competencyIds.includes(competency.id));
     const sequenceActivities = getSequenceActivities(level);
     const hours = getSequenceTotalHours(level, data.activities);
-    const grades = eligibleStudents.flatMap(student => competencies.map(competency => getLevelCompetencyGrade(level, student.id, competency.id, subject.id)).filter(grade => grade !== null));
+    const specificCompetencies = competencies.filter(competency => competency.competencyType !== "transversal");
+    const grades = eligibleStudents.flatMap(student => specificCompetencies
+      .map(competency => getLevelCompetencyGrade(level, student.id, competency.id, subject.id))
+      .filter(grade => grade !== null));
     const average = grades.length ? grades.reduce((sum, grade) => sum + grade, 0) / grades.length : null;
     const situations = level.situations.length;
     const levelEditButton = canEditSubject
@@ -1668,7 +1695,7 @@ function renderSubjectDetail() {
       : "";
     return `<article class="record-card level-record-card" data-open-level="${escapeHtml(level.id)}" tabindex="0" role="link" aria-label="Obre el seguiment de ${escapeHtml(level.name || "el nivell")} de ${escapeHtml(subject.name)}"><div class="record-card-top"><div><h3>${escapeHtml(level.name || "Sense nivell")}</h3><p>${groups.length ? escapeHtml(groups.map(group => `${group.name} (${group.type})`).join(", ")) : "Sense grups assignats"}</p></div><span class="badge">${groups.length} ${groups.length === 1 ? "grup" : "grups"}</span></div>
       <div class="level-card-metrics"><span>${students.length} ${students.length === 1 ? "alumne" : "alumnes"}</span><span>${sequenceActivities.length} ${sequenceActivities.length === 1 ? "activitat" : "activitats"}</span><span>${situations} ${situations === 1 ? "situació" : "situacions"}</span><span>${hours.toLocaleString("ca-ES")} h</span></div>
-      <div class="record-footer"><span>Progrés competencial</span>${gradeBadge(average)}</div><div class="record-actions"><span class="text-button subject-open-label">Obre seguiment ${icon("arrow-right")}</span><button class="text-button" type="button" data-open-level-sequence="${escapeHtml(level.id)}">Obre seqüència</button>${levelEditButton}</div></article>`;
+      <div class="record-footer"><span>Mitjana de l'assignatura</span>${gradeBadge(average)}</div><div class="record-actions"><span class="text-button subject-open-label">Obre seguiment ${icon("arrow-right")}</span><button class="text-button" type="button" data-open-level-sequence="${escapeHtml(level.id)}">Obre seqüència</button>${levelEditButton}</div></article>`;
   }).join("");
   const responsibleTeachers = (subject.responsibleTeachers || []).filter(Boolean);
   const subjectDescription = subject.description || "Nivells, grups, seqüències i seguiment competencial.";
@@ -1688,6 +1715,7 @@ function getSubjectDashboardMarkup(subject, level, students) {
     !isStudentExemptFromSubject(data, student.id, subject.id)
   );
   const competencies = data.competencies.filter(competency => level.competencyIds.includes(competency.id));
+  const specificCompetencies = competencies.filter(competency => competency.competencyType !== "transversal");
   if (state.subjectDashboardCompetencyId &&
     !competencies.some(competency => competency.id === state.subjectDashboardCompetencyId)) {
     state.subjectDashboardCompetencyId = competencies[0]?.id || null;
@@ -1697,7 +1725,7 @@ function getSubjectDashboardMarkup(subject, level, students) {
   const grades = eligibleStudents.map(student => {
     const results = state.subjectDashboardMode === "competency" && state.subjectDashboardCompetencyId
       ? [getLevelCompetencyGradeDetails(data, level, student.id, state.subjectDashboardCompetencyId, subject.id)]
-      : competencies.map(competency =>
+      : specificCompetencies.map(competency =>
         getLevelCompetencyGradeDetails(data, level, student.id, competency.id, subject.id)
       );
     const rated = results.filter(result => result.grade !== null);
@@ -1731,7 +1759,7 @@ function getSubjectDashboardMarkup(subject, level, students) {
   return `<div class="subject-dashboard-controls">
       <label for="subject-dashboard-mode">Campana de Gauss</label>
       <select id="subject-dashboard-mode" data-subject-dashboard-mode aria-label="Tipus de qualificació mostrada">
-        <option value="total" ${state.subjectDashboardMode === "total" ? "selected" : ""}>Qualificació mitjana total</option>
+        <option value="total" ${state.subjectDashboardMode === "total" ? "selected" : ""}>Mitjana de l'assignatura</option>
         <option value="competency" ${state.subjectDashboardMode === "competency" ? "selected" : ""}>Per competència</option>
       </select>
       ${state.subjectDashboardMode === "competency" ? `<select id="subject-dashboard-competency" data-subject-dashboard-competency aria-label="Selecciona la competència">${competencyOptions}</select>` : ""}
@@ -1742,7 +1770,7 @@ function getSubjectDashboardMarkup(subject, level, students) {
       ${metric("Aprovats", passRate === null ? "—" : `${Math.round(passRate)}%`, count ? `${passCount} de ${count} avaluats` : "")}
       ${metric("Avaluats", `${count}/${eligibleStudents.length}`, eligibleStudents.length ? `${Math.round(count / eligibleStudents.length * 100)}% de l'alumnat no exempt` : "")}
     </div>
-    <div class="activity-distribution-heading"><div><h3>Distribució de les notes</h3><span class="section-caption">${state.subjectDashboardMode === "competency" ? "Qualificació per la competència seleccionada" : "Qualificació mitjana total de l'alumnat"}</span></div>${standardDeviation === null ? "" : `<span class="activity-distribution-spread">Desviació estàndard: ${formatGrade(standardDeviation)}</span>`}</div>
+    <div class="activity-distribution-heading"><div><h3>Distribució de les notes</h3><span class="section-caption">${state.subjectDashboardMode === "competency" ? "Qualificació per la competència seleccionada" : "Mitjana de les competències específiques"}</span></div>${standardDeviation === null ? "" : `<span class="activity-distribution-spread">Desviació estàndard: ${formatGrade(standardDeviation)}</span>`}</div>
     ${chart}`;
 }
 
@@ -1814,7 +1842,9 @@ function renderLevelDetail() {
     const competencyResults = exempt ? [] : competencies.map(competency =>
       getLevelCompetencyGradeDetails(data, level, student.id, competency.id, subject.id)
     );
-    const ratedResults = competencyResults.filter(result => result.grade !== null);
+    const ratedResults = competencyResults.filter((result, index) =>
+      result.grade !== null && competencies[index].competencyType !== "transversal"
+    );
     const competencyAverage = ratedResults.length
       ? ratedResults.reduce((total, result) => total + result.grade, 0) / ratedResults.length
       : null;
@@ -1868,7 +1898,7 @@ function renderLevelDetail() {
       ${!isValidSubjectSequenceHours(level, data.activities) ? '<div class="warning-banner">Falten definicions de durada: aquesta seqüència suma ' + escapeHtml(getSequenceTotalHours(level, data.activities).toLocaleString("ca-ES")) + ' h. Els valors possibles són 11 h, 22 h i 33 h.</div>' : ""}
       ${competencies.length ? `<div class="table-wrap"><table class="assessment-table"><thead><tr><th>Competència</th><th>1r trimestre</th><th>2n trimestre</th><th>3r trimestre</th></tr></thead><tbody>${trimesterGradeRows}</tbody></table></div>` : '<div class="empty-state">Aquest nivell encara no té competències assignades.</div>'}</section>
     <section class="panel" style="margin-top:14px"><div class="panel-heading"><div><h2 class="section-title">Seguiment de l'alumnat</h2><span class="section-caption">Resultat de cada alumne a les competències d'aquesta assignatura</span></div></div>
-      ${students.length ? `<div class="table-wrap"><table class="assessment-table subject-student-table"><thead><tr><th>Alumne</th><th>Exempció</th>${competencies.map(competency => `<th>${escapeHtml(competency.name)}</th>`).join("")}<th>Mitjana competencial</th></tr></thead><tbody>${studentRows}</tbody></table></div>` : `<div class="empty-state"><strong>Sense dades per mostrar</strong>Assigna alumnes a un grup classe d'aquest nivell.</div>`}</section>`;
+      ${students.length ? `<div class="table-wrap"><table class="assessment-table subject-student-table"><thead><tr><th>Alumne</th><th>Exempció</th>${competencies.map(competency => `<th>${escapeHtml(competency.name)}</th>`).join("")}<th>Mitjana de l'assignatura</th></tr></thead><tbody>${studentRows}</tbody></table></div>` : `<div class="empty-state"><strong>Sense dades per mostrar</strong>Assigna alumnes a un grup classe d'aquest nivell.</div>`}</section>`;
 }
 
 function sequenceHoursText(item) {

@@ -300,6 +300,10 @@ h1 { margin-bottom: 7px; font: 700 27px "Manrope", sans-serif; letter-spacing: -
 .student-subject-card-grade { justify-items: end; }
 .student-subject-card-grade > span:first-child { color: var(--muted); font-size: 8px; }
 .student-subject-card-link { display: inline-flex; align-items: center; gap: 4px; color: var(--green); font-size: 9px; font-weight: 700; }
+.student-transversal-card { align-items: flex-start; }
+.student-transversal-competencies { display: grid; gap: 5px; margin-top: 4px; }
+.student-transversal-competencies > span { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; color: var(--muted); font-size: 9px; }
+.student-transversal-competencies > span strong { min-width: 120px; color: var(--ink); font: 600 9px "DM Sans", sans-serif; }
 .student-subject-summary { display: grid; grid-template-columns: minmax(0, 1fr) repeat(2, minmax(120px, .24fr)); gap: 11px; margin-bottom: 14px; }
 .student-subject-summary-main, .student-subject-summary-metric { display: grid; align-content: center; gap: 7px; min-height: 100px; padding: 16px 18px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); }
 .student-subject-summary-main .eyebrow { margin-bottom: 0; font-size: 8px; }
