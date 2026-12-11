@@ -907,14 +907,8 @@ export function validateData(value, makeId) {
       new Set(assessment.discardedEvidenceIds).size !== assessment.discardedEvidenceIds.length) {
       throw new Error("hi ha evidències descartades invàlides.");
     }
-    for (const [itemId, level] of Object.entries(assessment.levels)) {
+    for (const level of Object.values(assessment.levels)) {
       if (!Number.isInteger(level) || level < 0 || level > 6) throw new Error("hi ha un nivell d'avaluació invàlid.");
-      if (assessmentActivity && isQuestionBasedEvaluation(assessmentActivity)) {
-        const question = getEvaluationItems(assessmentActivity).find(item => item.id === itemId);
-        if (getQuestionFormat(question) === "test" && level >= 2 && level <= 4) {
-          assessment.levels[itemId] = 4;
-        }
-      }
     }
   }
   const subjectIds = new Set(value.subjects.map(subject => subject.id));

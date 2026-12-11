@@ -48,7 +48,7 @@ export function getEvaluationItems(evaluation) {
   return evaluation?.[getEvaluationConfig(evaluation).itemCollection] || [];
 }
 
-export function convertEvaluationItems(evaluation, nextType, assessments = []) {
+export function convertEvaluationItems(evaluation, nextType) {
   if (!EVALUATION_TYPES[nextType]) throw new Error("Tipus d'element avaluable no vàlid.");
   const currentType = getEvaluationType(evaluation);
   if (currentType === nextType) return;
@@ -79,24 +79,8 @@ export function convertEvaluationItems(evaluation, nextType, assessments = []) {
     ...nextConfig.defaultItem(),
     ...(Object.hasOwn(evaluation.conversionData[nextType] || {}, item.id)
       ? evaluation.conversionData[nextType][item.id]
-      : {}),
-    ...(nextConfig.itemCollection === "questions" ? { questionFormat: "test" } : {})
+      : {})
   }));
-  for (const assessment of assessments) {
-    if (assessment.activityId !== evaluation.id || !assessment.levels) continue;
-    for (const item of items) {
-      if (!Object.hasOwn(assessment.levels, item.id)) continue;
-      const level = assessment.levels[item.id];
-      if (currentConfig.itemCollection === "evidences" && nextConfig.itemCollection === "questions") {
-        assessment.levels[item.id] = level === 5 || level === 1 ? 1 : level === 0 ? 0 : 4;
-      } else if (currentConfig.itemCollection === "questions" && nextConfig.itemCollection === "evidences") {
-        if (level === 5) assessment.levels[item.id] = 5;
-        else if (level === 1) assessment.levels[item.id] = 1;
-        else if (level === 0) assessment.levels[item.id] = 0;
-        else if (level >= 2 && level <= 4) assessment.levels[item.id] = 4;
-      }
-    }
-  }
   delete evaluation[currentConfig.itemCollection];
   evaluation.type = nextType;
 }

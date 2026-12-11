@@ -2189,7 +2189,7 @@ dialogForm.addEventListener("submit", event => {
     }
     const activityId = activity?.id || makeId("ac");
     const type = String(formData.get("type"));
-    if (activity) convertEvaluationItems(activity, type, data.assessments);
+    if (activity) convertEvaluationItems(activity, type);
     const updatedActivity = {
       id: activityId,
       title: String(formData.get("title")).trim(),

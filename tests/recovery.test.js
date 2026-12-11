@@ -4,7 +4,8 @@ import {
   getLevelCompetencyGradeDetails, getLevelCompetencyTrimesterGradeDetails,
   getCompetencyGrade, getCompetencyGradeDetails, getStudentCompetencyAverage
 } from "../js/grades.js";
-import { getSequenceTotalHours, isValidSubjectSequenceHours } from "../js/data.js";
+import { getSequenceTotalHours, isValidSubjectSequenceHours, validateData } from "../js/data.js";
+import { sampleData } from "../js/sample-data.js";
 
 const results = document.querySelector("#results");
 
@@ -154,6 +155,39 @@ function createCompetencyTypeData() {
 }
 
 try {
+  const adaptedData = JSON.parse(JSON.stringify(sampleData));
+  adaptedData.subjects[0].levels[0].situations[1].activities[0].overrideMode = "adaptation";
+  const adaptedAssessment = adaptedData.assessments.find(assessment =>
+    assessment.studentId === "al-1" && assessment.activityId === "ac-2"
+  );
+  adaptedAssessment.levels["cr-3"] = 2;
+  adaptedAssessment.levels["cr-4"] = 3;
+  validateData(adaptedData, prefix => `${prefix}-test`);
+  const reloadedAdaptedAssessment = adaptedData.assessments.find(assessment =>
+    assessment.studentId === "al-1" && assessment.activityId === "ac-2"
+  );
+  assertEqual(reloadedAdaptedAssessment.levels["cr-3"], 2, "La nota d'una activitat adaptada es conserva després de validar les dades");
+  assertEqual(reloadedAdaptedAssessment.levels["cr-4"], 3, "La nota AN d'una activitat adaptada no es converteix en AE");
+
+  const recoveryData = JSON.parse(JSON.stringify(sampleData));
+  validateData(recoveryData, prefix => `${prefix}-test`);
+  const recoveryActivity = recoveryData.activities.find(activity => activity.id === "ac-2");
+  const recoveryAssessment = recoveryData.assessments.find(assessment =>
+    assessment.studentId === "al-1" && assessment.activityId === "ac-2"
+  );
+  recoveryAssessment.levels["cr-3"] = 2;
+  recoveryAssessment.levels["cr-4"] = 3;
+  convertEvaluationItems(recoveryActivity, "Recuperació / millora");
+  assertEqual(recoveryActivity.questions[0].questionFormat, "desenvolupament", "La conversió a recuperació no força el format test");
+  recoveryActivity.recoveryTarget = "course";
+  recoveryActivity.questions.forEach(question => { question.questionFormat = "test"; });
+  validateData(recoveryData, prefix => `${prefix}-test`);
+  const reloadedRecoveryAssessment = recoveryData.assessments.find(assessment =>
+    assessment.studentId === "al-1" && assessment.activityId === "ac-2"
+  );
+  assertEqual(reloadedRecoveryAssessment.levels["cr-3"], 2, "La nota de recuperació AS es conserva després de refrescar");
+  assertEqual(reloadedRecoveryAssessment.levels["cr-4"], 3, "La nota de recuperació AN no es converteix en AE");
+
   const competencyData = createCompetencyTypeData();
   assertEqual(
     getCompetencyGrade(competencyData, "student", "transversal"),
@@ -236,11 +270,9 @@ try {
     questionFormat: "test"
   };
   const activity = { id: "test", type: "Prova", questions: [originalItem] };
-  const assessment = { activityId: "test", levels: { question: 3 } };
-  convertEvaluationItems(activity, "Recuperació / millora", [assessment]);
+  convertEvaluationItems(activity, "Recuperació / millora");
   assertEqual(getEvaluationConfig(activity).itemCollection, "questions", "El tipus nou reutilitza preguntes");
   assertEqual(getEvaluationItems(activity)[0], originalItem, "El canvi de tipus conserva les preguntes");
-  assertEqual(assessment.levels.question, 3, "El canvi de tipus conserva la qualificació");
 
   data = createData("trimester", 2, false);
   level = data.subjects[0].levels[0];
