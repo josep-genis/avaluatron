@@ -823,13 +823,12 @@ function openActivityDialog(activityId = null) {
     return;
   }
   const editing = Boolean(activity);
-  const typeOptions = ["Activitat", "Prova", "Recuperació / millora"];
-  if (activity && !typeOptions.includes(activity.type)) typeOptions.push(activity.type);
+  const typeOptions = ["Activitat", "Prova"];
+  const selectedType = typeOptions.includes(activity?.type) ? activity.type : "Activitat";
   openDialog(editing ? "Edita l'element avaluable" : "Crea un element avaluable", editing ? "Actualitza les dades bàsiques. En canviar el tipus, es conserva la correspondència entre els ítems i les qualificacions." : "Defineix una activitat o una prova per incorporar-la a la programació.", `<div class="form-grid">
     <div class="field full"><label for="activity-title">Nom de l'element</label><input id="activity-title" name="title" required maxlength="140" placeholder="Ex.: Projecte de sostenibilitat o prova del tema 1" value="${escapeHtml(activity?.title || "")}"></div>
-    <div class="field"><label for="activity-type">Tipus d'element avaluable</label><select id="activity-type" name="type">${typeOptions.map(type => `<option ${activity?.type === type ? "selected" : ""}>${escapeHtml(type)}</option>`).join("")}</select></div>
+    <div class="field"><label for="activity-type">Tipus d'element avaluable</label><select id="activity-type" name="type">${typeOptions.map(type => `<option ${selectedType === type ? "selected" : ""}>${escapeHtml(type)}</option>`).join("")}</select></div>
     <div class="field"><label for="activity-date">Data (opcional)</label><input id="activity-date" name="date" type="date" value="${escapeHtml(activity?.date || "")}"></div>
-    <div class="field full" id="activity-recovery-fields" ${activity?.type === "Recuperació / millora" ? "" : "hidden"}><label for="activity-recovery-target">Àmbit que substitueix</label><select id="activity-recovery-target" name="recoveryTarget" ${activity?.type === "Recuperació / millora" ? "" : "disabled"}><option value="situation" ${activity?.recoveryTarget === "situation" ? "selected" : ""}>Situació d'aprenentatge on es programa</option><option value="trimester" ${!["situation", "course"].includes(activity?.recoveryTarget) ? "selected" : ""}>Trimestre on es programa</option><option value="course" ${activity?.recoveryTarget === "course" ? "selected" : ""}>Curs complet</option></select><span class="section-caption">La qualificació d’aquesta prova substituirà la nota de la situació, el trimestre o el curs seleccionat.</span></div>
     <div class="field full"><label class="checkbox-option"><input type="checkbox" name="isGroup" ${activity?.isGroup ? "checked" : ""}> Activitat en grup (permet crear agrupaments d'alumnes)</label></div>
   </div>`, editing ? "Desa els canvis" : "Crea element");
   dialogForm.dataset.formType = editing ? "edit-activity" : "activity";
@@ -1691,14 +1690,6 @@ enableReordering(document, list => {
 });
 
 dialogContent.addEventListener("change", event => {
-  if (event.target.id === "activity-type") {
-    const recoveryFields = dialogContent.querySelector("#activity-recovery-fields");
-    const recoveryTarget = dialogContent.querySelector("#activity-recovery-target");
-    const isRecovery = event.target.value === "Recuperació / millora";
-    recoveryFields.hidden = !isRecovery;
-    recoveryTarget.disabled = !isRecovery;
-    return;
-  }
   if (event.target.name === "adaptations") {
     const methodological = dialogContent.querySelector('[name="adaptations"][value="methodological"]');
     const curricular = dialogContent.querySelector('[name="adaptations"][value="curricular"]');
@@ -2200,9 +2191,6 @@ dialogForm.addEventListener("submit", event => {
       groupGrading: activity?.groupGrading || "individual",
       [getEvaluationConfig({ type }).itemCollection]: activity ? getEvaluationItems(activity) : []
     };
-    if (type === "Recuperació / millora") {
-      updatedActivity.recoveryTarget = String(formData.get("recoveryTarget") || "trimester");
-    }
     if (activity) Object.assign(activity, updatedActivity);
     else data.activities.push(updatedActivity);
     state.selectedActivityId = activityId;

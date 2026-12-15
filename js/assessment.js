@@ -16,15 +16,6 @@ export const EVALUATION_TYPES = {
     achievementLabel: "solucionari",
     itemFields: ["answerKey", "questionFormat"],
     defaultItem: () => ({ answerKey: "", questionFormat: "desenvolupament" })
-  },
-  "Recuperació / millora": {
-    itemCollection: "questions",
-    itemLabel: "pregunta",
-    itemLabelPlural: "preguntes",
-    editorLabel: "solucionari",
-    achievementLabel: "solucionari",
-    itemFields: ["answerKey", "questionFormat"],
-    defaultItem: () => ({ answerKey: "", questionFormat: "desenvolupament" })
   }
 };
 

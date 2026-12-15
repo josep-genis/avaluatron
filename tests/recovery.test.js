@@ -1,6 +1,6 @@
 import { convertEvaluationItems, getEvaluationConfig, getEvaluationItems } from "../js/assessment.js";
 import {
-  getLevelCompetencyGrade, getLevelCompetencyTrimesterGrade,
+  normalizeGradeOverrideMode, getLevelCompetencyGrade, getLevelCompetencyTrimesterGrade,
   getLevelCompetencyGradeDetails, getLevelCompetencyTrimesterGradeDetails,
   getCompetencyGrade, getCompetencyGradeDetails, getStudentCompetencyAverage
 } from "../js/grades.js";
@@ -23,7 +23,7 @@ function createData(recoveryTarget, recoveryLevel = 2, recoveryAssessed = true) 
         trimester: 1,
         activities: [
           { activityId: "first", hours: 1 },
-          { activityId: "recovery", hours: 1 }
+          { activityId: "recovery", hours: 1, overrideMode: recoveryTarget === "course" ? "recovery-course" : recoveryTarget === "situation" ? "recovery-situation" : "recovery-trimester" }
         ]
       },
       { trimester: 2, activities: [{ activityId: "second", hours: 1 }] }
@@ -55,8 +55,7 @@ function createData(recoveryTarget, recoveryLevel = 2, recoveryAssessed = true) 
       },
       {
         id: "recovery",
-        type: "Recuperació / millora",
-        recoveryTarget,
+        type: "Prova",
         questions: [{
           id: "recovery-item",
           contributions: { competency: 100 },
@@ -155,6 +154,8 @@ function createCompetencyTypeData() {
 }
 
 try {
+  assertEqual(normalizeGradeOverrideMode({ overrideMode: "adaptation" }), "adaptation", "El formulari recupera l'adaptació desada");
+  assertEqual(normalizeGradeOverrideMode({ overrideMode: "recovery-trimester" }), "recovery-trimester", "El formulari recupera la recuperació trimestral desada");
   const adaptedData = JSON.parse(JSON.stringify(sampleData));
   adaptedData.subjects[0].levels[0].situations[1].activities[0].overrideMode = "adaptation";
   const adaptedAssessment = adaptedData.assessments.find(assessment =>
@@ -163,6 +164,11 @@ try {
   adaptedAssessment.levels["cr-3"] = 2;
   adaptedAssessment.levels["cr-4"] = 3;
   validateData(adaptedData, prefix => `${prefix}-test`);
+  assertEqual(
+    adaptedData.subjects[0].levels[0].situations[1].activities[0].overrideMode,
+    "adaptation",
+    "La validació conserva el mecanisme d'adaptació"
+  );
   const reloadedAdaptedAssessment = adaptedData.assessments.find(assessment =>
     assessment.studentId === "al-1" && assessment.activityId === "ac-2"
   );
@@ -177,10 +183,7 @@ try {
   );
   recoveryAssessment.levels["cr-3"] = 2;
   recoveryAssessment.levels["cr-4"] = 3;
-  convertEvaluationItems(recoveryActivity, "Recuperació / millora");
-  assertEqual(recoveryActivity.questions[0].questionFormat, "desenvolupament", "La conversió a recuperació no força el format test");
-  recoveryActivity.recoveryTarget = "course";
-  recoveryActivity.questions.forEach(question => { question.questionFormat = "test"; });
+  assertEqual(getEvaluationConfig(recoveryActivity).itemCollection, "evidences", "La funcionalitat de recuperació no determina el tipus de l'element");
   validateData(recoveryData, prefix => `${prefix}-test`);
   const reloadedRecoveryAssessment = recoveryData.assessments.find(assessment =>
     assessment.studentId === "al-1" && assessment.activityId === "ac-2"
@@ -209,7 +212,7 @@ try {
   );
   assertEqual(getSequenceTotalHours(level, data.activities), 2, "Les hores de recuperació no compten a la seqüència");
   const durationLevel = {
-    situations: [{ activities: [{ activityId: "first", hours: 11 }, { activityId: "recovery", hours: 4 }] }]
+    situations: [{ activities: [{ activityId: "first", hours: 11 }, { activityId: "recovery", hours: 4, overrideMode: "recovery-trimester" }] }]
   };
   assertEqual(getSequenceTotalHours(durationLevel, data.activities), 11, "Les recuperacions no alteren la durada planificada vàlida");
   assertEqual(isValidSubjectSequenceHours(durationLevel, data.activities), true, "La durada vàlida ignora les hores de recuperació");
@@ -270,9 +273,8 @@ try {
     questionFormat: "test"
   };
   const activity = { id: "test", type: "Prova", questions: [originalItem] };
-  convertEvaluationItems(activity, "Recuperació / millora");
-  assertEqual(getEvaluationConfig(activity).itemCollection, "questions", "El tipus nou reutilitza preguntes");
-  assertEqual(getEvaluationItems(activity)[0], originalItem, "El canvi de tipus conserva les preguntes");
+  assertEqual(getEvaluationConfig(activity).itemCollection, "questions", "Una prova continua sent un element avaluable independent");
+  assertEqual(getEvaluationItems(activity)[0], originalItem, "Les preguntes es conserven sense tipus de recuperació");
 
   data = createData("trimester", 2, false);
   level = data.subjects[0].levels[0];
@@ -323,8 +325,7 @@ try {
   });
   data.activities.push({
     id: "recovery-2",
-    type: "Recuperació / millora",
-    recoveryTarget: "trimester",
+    type: "Prova",
     questions: [{
       id: "recovery-item-2",
       contributions: { competency: 100 },
@@ -332,7 +333,7 @@ try {
       questionFormat: "desenvolupament"
     }]
   });
-  level.situations[0].activities.push({ activityId: "recovery-2", hours: 1 });
+  level.situations[0].activities.push({ activityId: "recovery-2", hours: 1, overrideMode: "recovery-trimester" });
   data.assessments.push({
     offeringId: "offer",
     studentId: "student",

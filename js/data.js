@@ -43,9 +43,7 @@ export function isSequenceOverrideItem(item, activities = []) {
     "recuperacio-situacio", "recuperació-situació", "recovery-trimester", "recovery-trimestral", "trimester",
     "recuperacio-trimestre", "recuperació-trimestral", "recovery-course", "recovery-curs", "course",
     "recuperacio-curs", "recuperació-curs"].includes(mode)) return true;
-  const activity = activities.find(record => record.id === item?.activityId);
-  return activity?.type === "Recuperació / millora" || activity?.type === "Adaptació" ||
-    activity?.adapted === true || activity?.adaptation === true;
+  return false;
 }
 
 export function getSequenceItemsHours(items, activities = []) {
@@ -569,7 +567,20 @@ export function validateData(value, makeId) {
   const competencyIds = new Set(value.competencies.map(competency => competency.id));
   const legacyLectures = new Map(value.activities.filter(activity => activity?.type === "Magistral").map(activity => [activity.id, activity]));
   const convertedLectureIds = new Set();
+  const legacyRecoveryTargets = new Map();
+  const legacyAdaptationIds = new Set();
   for (const activity of value.activities) {
+    if (activity?.type === "Recuperació / millora") {
+      const target = ["situation", "course"].includes(activity.recoveryTarget) ? activity.recoveryTarget : "trimester";
+      legacyRecoveryTargets.set(activity.id, target);
+      activity.type = "Prova";
+      delete activity.recoveryTarget;
+    } else if (activity?.type === "Adaptació" || activity?.adapted === true || activity?.adaptation === true) {
+      legacyAdaptationIds.add(activity.id);
+      activity.type = "Activitat";
+      delete activity.adapted;
+      delete activity.adaptation;
+    }
     if (activity && typeof activity === "object" && !EVALUATION_TYPES[activity.type]) activity.type = "Activitat";
   }
   const activityIds = new Set(value.activities.map(activity => activity.id));
@@ -607,12 +618,6 @@ export function validateData(value, makeId) {
       isQuestion && Array.isArray(activity.evidences) ||
       !isQuestion && Array.isArray(activity.questions)) {
       throw new Error("hi ha un element avaluable invàlid.");
-    }
-    if (activity.type === "Recuperació / millora") {
-      activity.recoveryTarget ??= "trimester";
-      if (!["situation", "trimester", "course"].includes(activity.recoveryTarget)) {
-        throw new Error("l'àmbit de la recuperació o millora no és vàlid.");
-      }
     }
     for (const item of getEvaluationItems(activity)) {
       if (!item || typeof item.id !== "string" || !item.id || ids.has(item.id) ||
@@ -808,6 +813,17 @@ export function validateData(value, makeId) {
           ids.add(item.id);
           sequenceActivityIds.add(item.activityId);
           activitySequenceIds.add(`${subject.id}:${level.id}:${item.activityId}`);
+          if (!item.overrideMode && legacyAdaptationIds.has(item.activityId)) {
+            item.overrideMode = "adaptation";
+          }
+          if (!item.overrideMode && legacyRecoveryTargets.has(item.activityId)) {
+            const target = legacyRecoveryTargets.get(item.activityId);
+            item.overrideMode = target === "course"
+              ? "recovery-course"
+              : target === "situation"
+                ? "recovery-situation"
+                : "recovery-trimester";
+          }
           if (item.overrideMode !== undefined) {
             const overrideModes = ["adaptation", "recovery-situation", "recovery-trimester", "recovery-course"];
             const aliases = {
