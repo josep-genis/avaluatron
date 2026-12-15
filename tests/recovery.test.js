@@ -324,19 +324,27 @@ try {
   );
   assertEqual(
     getLevelCompetencyTrimesterGrade(data, level, "student", "competency", 1, "subject"),
-    6.75,
-    "La nota trimestral combina l'adaptació amb les activitats normals de la situació"
+    10,
+    "L'adaptació substitueix les activitats normals de la situació"
   );
   assertEqual(
     getLevelCompetencyGrade(data, level, "student", "competency", "subject"),
-    7,
-    "La mitjana d'assignatura combina l'adaptació amb les situacions normals"
+    8.75,
+    "La mitjana d'assignatura combina l'adaptació amb les altres situacions"
   );
   assertEqual(
     getLevelCompetencyGradeDetails(data, level, "student", "competency", "subject").source,
     "adapted",
     "La nota d'assignatura identifica l'adaptació"
   );
+  const adaptationScoreAssessment = data.assessments.find(item => item.activityId === "adapted");
+  delete adaptationScoreAssessment.levels["adapted-item"];
+  assertEqual(
+    getLevelCompetencyTrimesterGrade(data, level, "student", "competency", 1, "subject"),
+    3.5,
+    "Una adaptació sense nota no elimina les aportacions normals de la situació"
+  );
+  adaptationScoreAssessment.levels["adapted-item"] = 4;
   level.competencyIds = ["competency"];
   assertEqual(
     getCompetencyGradeDetails(data, "student", "competency").source,
@@ -380,7 +388,7 @@ try {
   );
   assertEqual(
     getLevelCompetencyGrade(data, level, "student", "competency", "subject"),
-    7,
+    8.75,
     "La recuperació trimestral no canvia la mitjana d'assignatura"
   );
 
