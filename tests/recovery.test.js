@@ -324,12 +324,12 @@ try {
   );
   assertEqual(
     getLevelCompetencyTrimesterGrade(data, level, "student", "competency", 1, "subject"),
-    10,
-    "La nota trimestral usa l'evidència avaluada de l'adaptació"
+    6.75,
+    "La nota trimestral combina l'adaptació amb les activitats normals de la situació"
   );
   assertEqual(
     getLevelCompetencyGrade(data, level, "student", "competency", "subject"),
-    8.75,
+    7,
     "La mitjana d'assignatura combina l'adaptació amb les situacions normals"
   );
   assertEqual(
@@ -380,7 +380,7 @@ try {
   );
   assertEqual(
     getLevelCompetencyGrade(data, level, "student", "competency", "subject"),
-    8.75,
+    7,
     "La recuperació trimestral no canvia la mitjana d'assignatura"
   );
 

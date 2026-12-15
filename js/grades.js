@@ -312,44 +312,39 @@ function getSituationAwareCompetencyResult(data, level, studentId, competencyId,
   for (const situation of level.situations || []) {
     if (trimester !== null && getSituationTrimester(situation) !== normalizeTrimester(trimester)) continue;
     const items = (situation.activities || []).filter(item => !isLectureItem(item));
-    const overrides = items
+    const recoveryOverrides = items
       .map(item => ({
         item,
         activity: data.activities.find(record => record.id === item.activityId),
         mode: getGradeOverrideMode(data.activities.find(record => record.id === item.activityId), item)
       }))
-      .filter(entry => entry.activity && ["recovery-situation", "adaptation"].includes(entry.mode));
-    const situationHours = getSequenceItemsHours(situation.activities || [], data.activities);
-    const evaluatedOverrides = overrides.map(override => {
+      .filter(entry => entry.activity && entry.mode === "recovery-situation");
+    const evaluatedOverrides = recoveryOverrides.map(override => {
       const grade = getActivityCompetencyGrade(data, studentId, override.activity, competencyId, subjectId);
       const contribution = getActivityCompetencyContribution(override.activity, competencyId) *
-        (situationHours || Number(override.item.hours));
+        Number(override.item.hours);
       return { ...override, grade, contribution };
     }).filter(override => override.grade !== null && override.contribution > 0);
-    const winningMode = evaluatedOverrides.some(override => override.mode === "recovery-situation")
-      ? "recovery-situation"
-      : "adaptation";
-    const winningOverrides = evaluatedOverrides.filter(override => override.mode === winningMode);
-    if (winningOverrides.length) {
-      for (const override of winningOverrides) {
+    if (evaluatedOverrides.length) {
+      for (const override of evaluatedOverrides) {
         weightedScore += override.grade * override.contribution;
         totalContribution += override.contribution;
       }
-      source = winningMode === "recovery-situation" ? "recovered" : source || "adapted";
+      source = "recovered";
       continue;
     }
     for (const item of items) {
       const activity = data.activities.find(record => record.id === item.activityId);
       if (!activity) continue;
       const mode = getGradeOverrideMode(activity, item);
-      if (["recovery-situation", "adaptation", "recovery-trimester", "recovery-course"].includes(mode) ||
-        isSequenceOverrideItem(item, data.activities)) continue;
+      if (["recovery-situation", "recovery-trimester", "recovery-course"].includes(mode)) continue;
       const contribution = getActivityCompetencyContribution(activity, competencyId) * Number(item.hours);
       if (contribution <= 0) continue;
       const grade = getActivityCompetencyGrade(data, studentId, activity, competencyId, subjectId);
       if (grade !== null && grade !== undefined) {
         weightedScore += grade * contribution;
         totalContribution += contribution;
+        if (mode === "adaptation") source = "adapted";
       }
     }
   }
