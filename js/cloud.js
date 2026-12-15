@@ -9,6 +9,21 @@ function cacheKey(url, userId) {
   return CACHE_PREFIX + encodeURIComponent(url) + ":" + encodeURIComponent(userId);
 }
 
+function isEmptyWorkspace(payload) {
+  if (!payload || typeof payload !== "object") return false;
+  const collections = [
+    "students",
+    "classGroups",
+    "subjects",
+    "activities",
+    "assessments",
+    "dailyAssessments",
+    "teachingOffers",
+    "additionalGroups"
+  ];
+  return collections.every(key => Array.isArray(payload[key]) && payload[key].length === 0);
+}
+
 function publicConfig(url, key) {
   const parsed = new URL(url);
   if ((parsed.protocol !== "https:" && !(parsed.protocol === "http:" && ["localhost", "127.0.0.1"].includes(parsed.hostname))) ||
@@ -208,15 +223,22 @@ export function createCloud({ readLocal, applyData, validate, serialize, notify,
       } else {
         const target = { url: config.url, userId: user.id };
         const remote = await fetchRemote(target);
-        const useLocal = globalThis.confirm(remote
-          ? "Aquest compte ja té dades al núvol. Vols substituir-les per la còpia local d'aquest dispositiu?\n\nCancel·la per escollir la còpia del núvol. Exporta primer una còpia si cal."
-          : "Aquest compte encara no té dades al núvol. Vols pujar-hi la còpia local d'aquest dispositiu?\n\nCancel·la per romandre en mode local.");
+        const localPayload = serialize(readLocal());
+        const localIsEmpty = isEmptyWorkspace(localPayload);
+        let useLocal;
+        if (remote && localIsEmpty) {
+          useLocal = false;
+        } else {
+          useLocal = globalThis.confirm(remote
+            ? "Aquest compte ja té dades al núvol. Vols substituir-les per la còpia local d'aquest dispositiu?\n\nCancel·la per escollir la còpia del núvol. Exporta primer una còpia si cal."
+            : "Aquest compte encara no té dades al núvol. Vols pujar-hi la còpia local d'aquest dispositiu?\n\nCancel·la per romandre en mode local.");
+        }
         if (!remote && !useLocal) {
           localStorage.setItem(LOCAL_MODE_KEY, "1");
           display();
           return;
         }
-        if (remote && !useLocal && !globalThis.confirm("Vols obrir la còpia del núvol? La còpia local es conservarà separada en aquest dispositiu.")) {
+        if (remote && !useLocal && !localIsEmpty && !globalThis.confirm("Vols obrir la còpia del núvol? La còpia local es conservarà separada en aquest dispositiu.")) {
           localStorage.setItem(LOCAL_MODE_KEY, "1");
           display();
           return;

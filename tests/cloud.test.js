@@ -4,6 +4,7 @@ const results = document.querySelector("#results");
 const storage = new Map();
 const mismatchTest = new URLSearchParams(location.search).has("mismatch");
 const recoveryTest = new URLSearchParams(location.search).has("recovery");
+const emptyRecoveryTest = new URLSearchParams(location.search).has("empty-recovery");
 const immediateSignupTest = new URLSearchParams(location.search).has("signup");
 const reauthTest = new URLSearchParams(location.search).has("reauth");
 if (mismatchTest) {
@@ -25,10 +26,18 @@ Object.defineProperty(window, "localStorage", {
     removeItem: key => storage.delete(key)
   }
 });
-window.confirm = () => true;
+let confirmCalls = 0;
+window.confirm = () => {
+  confirmCalls++;
+  return true;
+};
 let session = null;
 let callback;
-let remote = reauthTest ? { revision: 1, payload: { value: "previous remote" } } : null;
+let remote = reauthTest
+  ? { revision: 1, payload: { value: "previous remote" } }
+  : emptyRecoveryTest
+    ? { revision: 1, payload: { value: "remote recovered" } }
+    : null;
 let offline = false;
 let holdSave = null;
 let resetEmail;
@@ -85,7 +94,9 @@ window.supabase = {
   }
 };
 
-const local = { value: "local" };
+const local = emptyRecoveryTest
+  ? { students: [], classGroups: [], subjects: [], activities: [], assessments: [], dailyAssessments: [], teachingOffers: [], additionalGroups: [] }
+  : { value: "local" };
 let visible = clone(local);
 const notices = [];
 const cloud = createCloud({
@@ -109,6 +120,15 @@ const click = selector => document.querySelector(selector).click();
 
 async function run() {
   cloud.start();
+  if (emptyRecoveryTest) {
+    session = { user: { id: "teacher" } };
+    callback("SIGNED_IN", session);
+    await waitFor(() => cloud.isActive() && status() === "Núvol sincronitzat", "Empty local cache loads remote workspace");
+    assert(visible.value === "remote recovered", "Remote workspace replaces empty local workspace");
+    assert(confirmCalls === 0, "Empty local recovery does not ask for a destructive confirmation");
+    results.textContent = "PASS: empty cache automatically recovers remote workspace";
+    return;
+  }
   if (reauthTest) {
     await waitFor(() => !document.querySelector("#cloud-config-form").hidden, "Expired session prompts for sign-in");
     assert(visible.value === "pending offline", "Pending data remains available");
