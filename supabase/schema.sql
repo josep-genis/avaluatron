@@ -34,6 +34,9 @@ begin
   if new_payload is null or jsonb_typeof(new_payload) <> 'object' then
     raise exception 'Workspace must be a JSON object';
   end if;
+  if new_payload->>'_privacyFormat' <> 'avaluatro-workspace-v1' then
+    raise exception 'Workspace payload must be privacy encrypted';
+  end if;
 
   if expected_revision is null then
     return query

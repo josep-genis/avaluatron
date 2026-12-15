@@ -1,4 +1,5 @@
 import { createCloud } from "../js/cloud.js";
+import { decryptPrivacyEnvelope } from "../js/privacy.js";
 
 const results = document.querySelector("#results");
 const storage = new Map();
@@ -163,7 +164,9 @@ async function run() {
     document.querySelector("#cloud-email").value = "teacher@example.com";
     document.querySelector("#cloud-password").value = "correct-password";
     click("#cloud-signin");
-    await waitFor(() => remote.payload.value === "pending offline" && status() === "Núvol sincronitzat", "Reauthentication syncs pending data");
+    await waitFor(() => remote?.payload?._privacyFormat === "avaluatro-workspace-v1" && status() === "Núvol sincronitzat", "Reauthentication syncs pending data");
+    const reauthPayload = await decryptPrivacyEnvelope(remote.payload, "correct-password", "https://example.supabase.co", "teacher");
+    assert(reauthPayload.value === "pending offline", "Reauthentication data remains decryptable client-side");
     results.textContent = "PASS: expired session reauthentication and pending sync";
     return;
   }
@@ -228,16 +231,21 @@ async function run() {
   document.querySelector("#cloud-password").value = "correct-password";
   click("#cloud-signin");
   await waitFor(() => remote?.revision === 1 && status() === "Núvol sincronitzat", "Initial upload");
-  assert(visible.value === "local" && remote.payload.value === "local", "Confirmed local copy is uploaded");
+  assert(visible.value === "local", "Confirmed local copy is visible");
+  assert(remote.payload._privacyFormat === "avaluatro-workspace-v1", "Server stores only the privacy envelope");
+  let uploadedPayload = await decryptPrivacyEnvelope(remote.payload, "correct-password", "https://example.supabase.co", "teacher");
+  assert(uploadedPayload.value === "local", "Confirmed local copy is decryptable client-side");
 
   offline = true;
   cloud.save({ value: "offline edit" });
   await waitFor(() => status().includes("canvis pendents"), "Offline pending indicator");
-  assert(remote.payload.value === "local", "Offline changes do not reach server");
+  assert(!remote.payload.ciphertext?.includes("offline edit"), "Offline changes do not reach server");
   assert(notices.some(message => message.includes("pendents de sincronitzar")), "Offline changes are reported");
   offline = false;
   click("#cloud-retry");
-  await waitFor(() => remote.payload.value === "offline edit" && status() === "Núvol sincronitzat", "Retry uploads queued edit");
+  await waitFor(() => remote.payload._privacyFormat === "avaluatro-workspace-v1" && status() === "Núvol sincronitzat", "Retry uploads queued edit");
+  uploadedPayload = await decryptPrivacyEnvelope(remote.payload, "correct-password", "https://example.supabase.co", "teacher");
+  assert(uploadedPayload.value === "offline edit", "Retry uploads the encrypted edit");
 
   let release;
   holdSave = new Promise(resolve => { release = resolve; });
@@ -246,7 +254,9 @@ async function run() {
   cloud.save({ value: "second" });
   release();
   holdSave = null;
-  await waitFor(() => remote.payload.value === "second" && status() === "Núvol sincronitzat", "Concurrent local edit is also uploaded");
+  await waitFor(() => remote.payload._privacyFormat === "avaluatro-workspace-v1" && status() === "Núvol sincronitzat", "Concurrent local edit is also uploaded");
+  uploadedPayload = await decryptPrivacyEnvelope(remote.payload, "correct-password", "https://example.supabase.co", "teacher");
+  assert(uploadedPayload.value === "second", "Concurrent local edit is encrypted before upload");
 
   remote = { revision: remote.revision + 1, payload: { value: "remote edit" } };
   cloud.save({ value: "local edit" });
@@ -259,7 +269,9 @@ async function run() {
   cloud.save({ value: "chosen local edit" });
   await waitFor(() => status() === "Conflicte de sincronització", "Second conflict detected");
   click("#cloud-use-local");
-  await waitFor(() => remote.payload.value === "chosen local edit" && status() === "Núvol sincronitzat", "Explicit local resolution");
+  await waitFor(() => remote.payload._privacyFormat === "avaluatro-workspace-v1" && status() === "Núvol sincronitzat", "Explicit local resolution");
+  uploadedPayload = await decryptPrivacyEnvelope(remote.payload, "correct-password", "https://example.supabase.co", "teacher");
+  assert(uploadedPayload.value === "chosen local edit", "Explicit local resolution is encrypted");
 
   offline = true;
   cloud.save({ value: "pending before disconnect" });

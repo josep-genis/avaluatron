@@ -1,5 +1,6 @@
 import { supabaseConfig } from "./supabase-config.js";
 import { mergeWorkspaces } from "./merge.js";
+import { createPrivacyEnvelope, decryptPrivacyEnvelope, isPrivacyEnvelope, loadPrivacyKey } from "./privacy.js";
 
 const ACTIVE_KEY = "avaluatro.cloud.active.v1";
 const LOCAL_MODE_KEY = "avaluatro.cloud.local-mode.v1";
@@ -73,6 +74,8 @@ export function createCloud({ readLocal, applyData, validate, serialize, notify,
   let projectMismatch = false;
   let recovering = new URLSearchParams(location.hash.slice(1)).get("type") === "recovery";
   let authenticating = false;
+  let sessionPassword = null;
+  let privacyNeedsRewrap = false;
 
   function display() {
     let text = "Mode local";
@@ -201,8 +204,12 @@ export function createCloud({ readLocal, applyData, validate, serialize, notify,
     const { data: row, error } = await client.from("avaluatro_workspaces")
       .select("revision,payload").eq("user_id", target.userId).maybeSingle();
     if (error) throw error;
-    if (row) validate(row.payload);
-    return row;
+    if (!row) return null;
+    if (isPrivacyEnvelope(row.payload)) {
+      const payload = await decryptPrivacyEnvelope(row.payload, sessionPassword, target.url, target.userId);
+      return { ...row, payload: validate(payload), encryptedPayload: row.payload, legacy: false };
+    }
+    return { ...row, payload: validate(row.payload), encryptedPayload: null, legacy: true };
   }
 
   async function activate(user) {
@@ -251,7 +258,7 @@ export function createCloud({ readLocal, applyData, validate, serialize, notify,
         const payload = useLocal ? serialize(readLocal()) : remote.payload;
         const validated = validate(payload);
         active = target;
-        cache = { payload, base: useLocal ? remote?.payload ?? null : payload, revision: remote?.revision ?? null, pending: useLocal, conflict: false };
+        cache = { payload, base: useLocal ? remote?.payload ?? null : payload, revision: remote?.revision ?? null, pending: useLocal, conflict: false, encryptedPayload: useLocal ? null : remote?.encryptedPayload || null };
         rawCache = null;
         setCache(cache);
         localStorage.setItem(ACTIVE_KEY, JSON.stringify(active));
@@ -277,13 +284,32 @@ export function createCloud({ readLocal, applyData, validate, serialize, notify,
     }
   }
 
+  async function encryptForCloud(payload) {
+    if (!active) throw new Error("No hi ha cap compte actiu.");
+    const existingKey = await loadPrivacyKey(active.url, active.userId);
+    if (!existingKey && !sessionPassword) {
+      throw new Error("Cal iniciar sessió amb la contrasenya per protegir i sincronitzar les dades.");
+    }
+    const envelope = await createPrivacyEnvelope(
+      payload,
+      sessionPassword,
+      active.url,
+      active.userId,
+      privacyNeedsRewrap ? null : cache?.encryptedPayload || null,
+      existingKey
+    );
+    privacyNeedsRewrap = false;
+    cache.encryptedPayload = envelope;
+    return envelope;
+  }
+
   function reconcile(remote) {
     if (!remote) return false;
     const result = mergeWorkspaces(cache.base, cache.payload, remote.payload);
     if (result.conflict) return false;
     const validated = validate(result.merged);
     const changed = JSON.stringify(result.merged) !== JSON.stringify(cache.payload);
-    setCache({ payload: result.merged, base: remote.payload, revision: remote.revision, pending: JSON.stringify(result.merged) !== JSON.stringify(remote.payload), conflict: false });
+    setCache({ payload: result.merged, base: remote.payload, revision: remote.revision, pending: JSON.stringify(result.merged) !== JSON.stringify(remote.payload), conflict: false, encryptedPayload: remote.encryptedPayload || cache.encryptedPayload || null });
     if (changed) applyData(validated);
     return true;
   }
@@ -303,7 +329,8 @@ export function createCloud({ readLocal, applyData, validate, serialize, notify,
           base: remote.payload,
           revision: remote.revision,
           pending: false,
-          conflict: false
+          conflict: false,
+          encryptedPayload: remote.encryptedPayload || null
         });
         applyData(validated);
         connection = "connected";
@@ -333,9 +360,10 @@ export function createCloud({ readLocal, applyData, validate, serialize, notify,
       }
       while (cache.pending && !stale && active) {
         const payload = cache.payload;
+        const encryptedPayload = await encryptForCloud(payload);
         const { data: rows, error } = await client.rpc("avaluatro_save_workspace", {
           expected_revision: cache.revision,
-          new_payload: payload
+          new_payload: encryptedPayload
         });
         if (error) throw error;
         if (stale || !active) return;
@@ -348,7 +376,7 @@ export function createCloud({ readLocal, applyData, validate, serialize, notify,
           notify(lastError, "warning");
           break;
         }
-        setCache({ ...cache, base: payload, revision: rows[0].revision, pending: cache.payload !== payload });
+        setCache({ ...cache, base: payload, revision: rows[0].revision, pending: cache.payload !== payload, encryptedPayload });
       }
       connection = "connected";
       if (!cache.conflict) lastError = "";
@@ -373,7 +401,7 @@ export function createCloud({ readLocal, applyData, validate, serialize, notify,
       if (!useLocal && !remote) throw new Error("No existeix cap còpia al núvol per carregar.");
       const payload = useLocal ? cache.payload : remote.payload;
       const validated = validate(payload);
-      setCache({ payload, base: useLocal ? remote?.payload ?? null : payload, revision: remote?.revision ?? null, pending: useLocal, conflict: false });
+      setCache({ payload, base: useLocal ? remote?.payload ?? null : payload, revision: remote?.revision ?? null, pending: useLocal, conflict: false, encryptedPayload: useLocal ? cache.encryptedPayload || null : remote?.encryptedPayload || null });
       if (!useLocal) applyData(validated);
       connection = "connected";
       lastError = "";
@@ -420,6 +448,7 @@ export function createCloud({ readLocal, applyData, validate, serialize, notify,
       localStorage.removeItem(LOCAL_MODE_KEY);
       changedLocalMode = true;
       const credentials = { email, password: passwordInput.value };
+      sessionPassword = credentials.password;
       const signupOptions = action === "signup" && termsInput && privacyInput
         ? {
             emailRedirectTo: redirectTo,
@@ -459,6 +488,8 @@ export function createCloud({ readLocal, applyData, validate, serialize, notify,
     try {
       const { data: result, error } = await client.auth.updateUser({ password: newPasswordInput.value });
       if (error) throw error;
+      sessionPassword = newPasswordInput.value;
+      privacyNeedsRewrap = true;
       newPasswordInput.value = "";
       recovering = false;
       localStorage.removeItem(LOCAL_MODE_KEY);
