@@ -175,6 +175,33 @@ try {
   assertEqual(reloadedAdaptedAssessment.levels["cr-3"], 2, "La nota d'una activitat adaptada es conserva després de validar les dades");
   assertEqual(reloadedAdaptedAssessment.levels["cr-4"], 3, "La nota AN d'una activitat adaptada no es converteix en AE");
 
+  const conversionData = JSON.parse(JSON.stringify(sampleData));
+  const conversionActivity = conversionData.activities.find(activity => activity.id === "ac-2");
+  const retainedItemId = conversionActivity.evidences[0].id;
+  conversionActivity.conversionData = {
+    Activitat: {
+      [retainedItemId]: { descriptors: { "1": "Ítem conservat", "5": "Nivell obsolet" } },
+      "removed-item": { descriptors: { "1": "Ítem eliminat" } }
+    },
+    "tipus-inexistent": { value: "obsolet" }
+  };
+  validateData(conversionData, prefix => `${prefix}-test`);
+  assertEqual(
+    conversionActivity.conversionData.Activitat["removed-item"],
+    undefined,
+    "La validació elimina les dades de conversió d'ítems que ja no existeixen"
+  );
+  assertEqual(
+    conversionActivity.conversionData.Activitat[retainedItemId].descriptors["5"],
+    undefined,
+    "La validació elimina camps obsolets dins d'una conversió vàlida"
+  );
+  assertEqual(
+    conversionActivity.conversionData["tipus-inexistent"],
+    undefined,
+    "La validació elimina tipus de conversió desconeguts"
+  );
+
   const recoveryData = JSON.parse(JSON.stringify(sampleData));
   validateData(recoveryData, prefix => `${prefix}-test`);
   const recoveryActivity = recoveryData.activities.find(activity => activity.id === "ac-2");

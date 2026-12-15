@@ -668,24 +668,46 @@ export function validateData(value, makeId) {
     if (activity.conversionData !== undefined) {
       const currentItemIds = new Set(getEvaluationItems(activity).map(item => item.id));
       if (!activity.conversionData || typeof activity.conversionData !== "object" || Array.isArray(activity.conversionData)) {
-        throw new Error("les dades de conversió d'un element avaluable no són vàlides.");
-      }
+        delete activity.conversionData;
+      } else {
       for (const [type, snapshots] of Object.entries(activity.conversionData)) {
         const config = EVALUATION_TYPES[type];
-        if (!config || !snapshots || typeof snapshots !== "object" || Array.isArray(snapshots) ||
-          Object.entries(snapshots).some(([id, fields]) =>
-            !currentItemIds.has(id) || !fields || typeof fields !== "object" || Array.isArray(fields) ||
-            Object.keys(fields).some(field => !config.itemFields.includes(field)) ||
-            config.itemFields.some(field => field in fields && typeof fields[field] !== (field === "descriptors" ? "object" : "string")) ||
-            fields.questionFormat !== undefined && !["test", "desenvolupament"].includes(fields.questionFormat) ||
-            fields.descriptors && (Array.isArray(fields.descriptors) ||
-              Object.entries(fields.descriptors).some(([level, descriptor]) =>
-                !["1", "2", "3", "4"].includes(level) || typeof descriptor !== "string" || descriptor.length > 500
-              )) ||
-            fields.answerKey !== undefined && fields.answerKey.length > 2000
-          )) {
-          throw new Error("les dades de conversió d'un element avaluable no són vàlides.");
+        if (!config || !snapshots || typeof snapshots !== "object" || Array.isArray(snapshots)) {
+          delete activity.conversionData[type];
+          continue;
         }
+        for (const [id, fields] of Object.entries(snapshots)) {
+          if (!currentItemIds.has(id) || !fields || typeof fields !== "object" || Array.isArray(fields)) {
+            delete snapshots[id];
+            continue;
+          }
+          for (const field of Object.keys(fields)) {
+            if (!config.itemFields.includes(field)) {
+              delete fields[field];
+              continue;
+            }
+            if (field === "descriptors") {
+              if (!fields[field] || typeof fields[field] !== "object" || Array.isArray(fields[field])) {
+                delete fields[field];
+              } else {
+                for (const [level, descriptor] of Object.entries(fields[field])) {
+                  if (!["1", "2", "3", "4"].includes(level) || typeof descriptor !== "string" || descriptor.length > 500) {
+                    delete fields[field][level];
+                  }
+                }
+              }
+            } else if (typeof fields[field] !== "string") {
+              delete fields[field];
+            }
+          }
+          if (fields.answerKey?.length > 2000) fields.answerKey = fields.answerKey.slice(0, 2000);
+          if (fields.questionFormat !== undefined && !["test", "desenvolupament"].includes(fields.questionFormat)) {
+            fields.questionFormat = "desenvolupament";
+          }
+        }
+        if (!Object.keys(snapshots).length) delete activity.conversionData[type];
+      }
+      if (!Object.keys(activity.conversionData).length) delete activity.conversionData;
       }
     }
     activity.groups ??= [];
