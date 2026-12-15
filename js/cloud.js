@@ -226,6 +226,11 @@ export function createCloud({ readLocal, applyData, validate, serialize, notify,
         const localPayload = serialize(readLocal());
         const localIsEmpty = isEmptyWorkspace(localPayload);
         let useLocal;
+        if (!remote && localIsEmpty) {
+          localStorage.setItem(LOCAL_MODE_KEY, "1");
+          display();
+          return;
+        }
         if (remote && localIsEmpty) {
           useLocal = false;
         } else {
@@ -291,6 +296,34 @@ export function createCloud({ readLocal, applyData, validate, serialize, notify,
     try {
       const remote = await fetchRemote();
       if (stale || !active) return;
+      if (remote && isEmptyWorkspace(cache.payload) && !isEmptyWorkspace(remote.payload)) {
+        const validated = validate(remote.payload);
+        setCache({
+          payload: remote.payload,
+          base: remote.payload,
+          revision: remote.revision,
+          pending: false,
+          conflict: false
+        });
+        applyData(validated);
+        connection = "connected";
+        lastError = "";
+        info = "S'ha carregat la còpia del núvol perquè la còpia local estava buida.";
+        return;
+      }
+      if (isEmptyWorkspace(cache.payload)) {
+        setCache({
+          ...cache,
+          base: remote?.payload ?? cache.base,
+          revision: remote?.revision ?? cache.revision,
+          pending: false,
+          conflict: false
+        });
+        connection = "connected";
+        lastError = "";
+        info = "No s'ha pujat una còpia buida.";
+        return;
+      }
       if ((remote?.revision ?? null) !== cache.revision && !reconcile(remote)) {
         setCache({ ...cache, conflict: true });
         connection = "connected";

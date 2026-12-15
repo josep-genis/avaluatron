@@ -5,6 +5,7 @@ const storage = new Map();
 const mismatchTest = new URLSearchParams(location.search).has("mismatch");
 const recoveryTest = new URLSearchParams(location.search).has("recovery");
 const emptyRecoveryTest = new URLSearchParams(location.search).has("empty-recovery");
+const emptyUploadGuardTest = new URLSearchParams(location.search).has("empty-upload-guard");
 const immediateSignupTest = new URLSearchParams(location.search).has("signup");
 const reauthTest = new URLSearchParams(location.search).has("reauth");
 if (mismatchTest) {
@@ -18,6 +19,17 @@ if (reauthTest) {
   storage.set("avaluatro.cloud.active.v1", JSON.stringify({ url, userId: "teacher" }));
   storage.set(`avaluatro.cloud.workspace.v1:${encodeURIComponent(url)}:teacher`,
     JSON.stringify({ payload: { value: "pending offline" }, revision: 1, pending: true, conflict: false }));
+}
+if (emptyUploadGuardTest) {
+  const url = "https://example.supabase.co";
+  storage.set("avaluatro.cloud.active.v1", JSON.stringify({ url, userId: "teacher" }));
+  storage.set(`avaluatro.cloud.workspace.v1:${encodeURIComponent(url)}:teacher`,
+    JSON.stringify({
+      payload: { students: [], classGroups: [], subjects: [], activities: [], assessments: [], dailyAssessments: [], teachingOffers: [], additionalGroups: [] },
+      revision: 1,
+      pending: true,
+      conflict: false
+    }));
 }
 Object.defineProperty(window, "localStorage", {
   value: {
@@ -37,12 +49,18 @@ let remote = reauthTest
   ? { revision: 1, payload: { value: "previous remote" } }
   : emptyRecoveryTest
     ? { revision: 1, payload: { value: "remote recovered" } }
+    : emptyUploadGuardTest
+      ? {
+          revision: 7,
+          payload: { students: [{ id: "student-1" }], classGroups: [], subjects: [], activities: [], assessments: [], dailyAssessments: [], teachingOffers: [], additionalGroups: [] }
+        }
     : null;
 let offline = false;
 let holdSave = null;
 let resetEmail;
 let signupConfirmation = true;
 let updatedPassword;
+let rpcCalls = 0;
 const clone = value => structuredClone(value);
 const failure = () => offline ? { message: "Servidor inaccessible" } : null;
 window.supabase = {
@@ -84,6 +102,7 @@ window.supabase = {
         } }; } }; } };
       },
       async rpc(name, { expected_revision, new_payload }) {
+        rpcCalls++;
         if (holdSave) await holdSave;
         if (failure()) return { data: null, error: failure() };
         if ((remote?.revision ?? null) !== expected_revision) return { data: [], error: null };
@@ -94,7 +113,7 @@ window.supabase = {
   }
 };
 
-const local = emptyRecoveryTest
+const local = emptyRecoveryTest || emptyUploadGuardTest
   ? { students: [], classGroups: [], subjects: [], activities: [], assessments: [], dailyAssessments: [], teachingOffers: [], additionalGroups: [] }
   : { value: "local" };
 let visible = clone(local);
@@ -119,7 +138,15 @@ const assert = (condition, message) => { if (!condition) throw new Error(message
 const click = selector => document.querySelector(selector).click();
 
 async function run() {
+  if (emptyUploadGuardTest) session = { user: { id: "teacher" } };
   cloud.start();
+  if (emptyUploadGuardTest) {
+    await waitFor(() => cloud.isActive() && status() === "Núvol sincronitzat", "Remote workspace replaces pending empty cache");
+    assert(visible.students?.length === 1, "Remote student data is restored");
+    assert(rpcCalls === 0, "Empty workspace is never uploaded over remote data");
+    results.textContent = "PASS: empty cache never overwrites remote workspace";
+    return;
+  }
   if (emptyRecoveryTest) {
     session = { user: { id: "teacher" } };
     callback("SIGNED_IN", session);
