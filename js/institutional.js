@@ -3,9 +3,21 @@
  * Manages multi-institution support with role-based access control
  */
 
+const INSTITUTIONAL_DISABLED = "La capa institucional està desactivada. Les taules compartides no tenen polítiques d'accés al schema i no es poden usar per a dades d'alumnat.";
+
 export class InstitutionalManager {
   constructor(supabaseClient) {
     this.supabase = supabaseClient;
+    return new Proxy(this, {
+      get(target, prop, receiver) {
+        if (prop === "supabase" || typeof prop === "symbol") return Reflect.get(target, prop, receiver);
+        const value = Reflect.get(target, prop, receiver);
+        if (typeof value !== "function") return value;
+        return () => {
+          throw new Error(INSTITUTIONAL_DISABLED);
+        };
+      }
+    });
   }
 
   // ====================================================================

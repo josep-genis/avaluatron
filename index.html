@@ -48,7 +48,7 @@
           </div>
         </header>
         <section id="app-content" class="content" aria-live="polite"></section>
-        <footer class="privacy-note"><i class="iconoir-shield-check" aria-hidden="true"></i> <span id="privacy-status">Les dades es desen al dispositiu.</span></footer>
+        <footer class="privacy-note"><i class="iconoir-shield-check" aria-hidden="true"></i> <span id="privacy-status">Les dades es desen al dispositiu.</span> <button class="text-button" id="compliance-button" type="button">Protecció de dades</button></footer>
       </main>
     </div>
     <dialog id="app-dialog" class="app-dialog">
@@ -62,7 +62,7 @@
         <form id="cloud-config-form">
           <div class="form-grid">
             <div class="field full"><label for="cloud-email">Correu electrònic</label><input id="cloud-email" type="email" required autocomplete="email"></div>
-            <div class="field full"><label for="cloud-password">Contrasenya</label><input id="cloud-password" type="password" required autocomplete="current-password"></div>
+            <div class="field full"><label for="cloud-password">Contrasenya</label><input id="cloud-password" type="password" required autocomplete="current-password"><span class="field-hint">En crear el compte o restablir-la: mínim 12 caràcters, amb lletres i xifres. Per sincronitzar alumnat cal un segon factor TOTP.</span></div>
           </div>
           <div class="consent-list" id="cloud-consents">
             <label class="consent-option" for="cloud-terms">
@@ -81,9 +81,17 @@
           </div>
         </form>
         <form id="cloud-recovery-form" hidden>
-          <div class="field full"><label for="cloud-new-password">Contrasenya nova</label><input id="cloud-new-password" type="password" required autocomplete="new-password"></div>
+          <div class="field full"><label for="cloud-new-password">Contrasenya nova</label><input id="cloud-new-password" type="password" required autocomplete="new-password" minlength="12"></div>
           <div class="form-actions"><span></span><button class="button button-primary" type="submit">Desa la contrasenya</button></div>
         </form>
+        <div id="cloud-mfa" class="form-grid">
+          <div class="field full"><p class="field-hint">Segon factor per pujar dades d'alumnat. Configura TOTP al projecte Supabase i verifica un codi en aquesta sessió.</p>
+            <button class="button" id="cloud-mfa-enroll" type="button">Configura el segon factor</button></div>
+          <img id="cloud-mfa-qr" alt="Codi QR del segon factor" hidden>
+          <p id="cloud-mfa-secret" class="field-hint"></p>
+          <div class="field"><label for="cloud-mfa-code">Codi de 6 xifres</label><input id="cloud-mfa-code" inputmode="numeric" autocomplete="one-time-code" maxlength="6"></div>
+          <div class="field"><button class="button" id="cloud-mfa-verify" type="button">Verifica el codi</button></div>
+        </div>
         <div class="form-actions cloud-actions">
           <button class="button" id="cloud-retry" type="button">Torna a sincronitzar</button>
           <button class="button" id="cloud-use-remote" type="button">Carrega la còpia del núvol</button>

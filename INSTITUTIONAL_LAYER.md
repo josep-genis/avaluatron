@@ -346,9 +346,9 @@ if (data.teacherProfile?.role === 'teacher') {
 - Future: 3-way merge for complex scenarios
 
 ### Data Privacy
-- PII stored securely in Supabase
-- Local storage encrypted (browser-dependent)
-- GDPR compliance considerations
+- Pupil files stay in the signed-in teacher's workspace until a school contract and row-level policies exist
+- Local storage is not encrypted by the application
+- The shared institutional client is disabled until those policies are deployed
 
 ## API Reference
 

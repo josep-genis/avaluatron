@@ -1,4 +1,5 @@
 import { getActivityOffers, getOfferingStudents, STUDENT_ADAPTATIONS } from "./data.js";
+import { supportDataAuthorised } from "./compliance.js";
 import { data, state } from "./state.js";
 import {
   SCORE_BY_LEVEL, LEVEL_LABELS, NOT_SUBMITTED_LEVEL, NOT_SUBMITTED_LABEL, getActivityGrade, getAssessment, areAllActivityEvidencesAssessed,
@@ -136,7 +137,7 @@ export function exportActivityRubricTable(format) {
   const items = getEvaluationItems(activity);
   const config = getEvaluationConfig(activity);
   if (!items.length) return { ok: false, message: `Aquest element no té ${config.itemLabelPlural} per exportar.` };
-  const adaptations = isQuestionBasedEvaluation(activity) ? [] : Object.entries(STUDENT_ADAPTATIONS).filter(([adaptation]) =>
+  const adaptations = isQuestionBasedEvaluation(activity) || !supportDataAuthorised() ? [] : Object.entries(STUDENT_ADAPTATIONS).filter(([adaptation]) =>
     items.some(evidence => Object.keys(activity.adaptedDescriptors?.[adaptation]?.[evidence.id] || {}).length)
   );
   const adaptedHeaders = adaptations.flatMap(([, label]) =>
@@ -170,7 +171,7 @@ export function openActivityRubricReport() {
   if (!activity) return false;
   const items = getEvaluationItems(activity);
   if (!items.length) return false;
-  const adaptations = isQuestionBasedEvaluation(activity) ? [] : Object.entries(STUDENT_ADAPTATIONS).filter(([adaptation]) =>
+  const adaptations = isQuestionBasedEvaluation(activity) || !supportDataAuthorised() ? [] : Object.entries(STUDENT_ADAPTATIONS).filter(([adaptation]) =>
     items.some(evidence => Object.keys(activity.adaptedDescriptors?.[adaptation]?.[evidence.id] || {}).length)
   );
 

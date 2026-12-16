@@ -1,5 +1,8 @@
 import { supabaseConfig } from "./supabase-config.js";
 import { mergeWorkspaces } from "./merge.js";
+import {
+  cloudProfileError, loadComplianceProfile, passwordPolicyError, recordAudit, workspaceHasPupilData
+} from "./compliance.js";
 
 const ACTIVE_KEY = "avaluatro.cloud.active.v1";
 const LOCAL_MODE_KEY = "avaluatro.cloud.local-mode.v1";
@@ -331,6 +334,25 @@ export function createCloud({ readLocal, applyData, validate, serialize, notify,
         notify(lastError, "warning");
         return;
       }
+      if (cache.pending && workspaceHasPupilData(cache.payload)) {
+        const block = cloudProfileError(loadComplianceProfile());
+        if (block) {
+          connection = "offline";
+          lastError = block;
+          info = "";
+          notify(`${block} Completa Protecció de dades abans de pujar alumnat.`, true);
+          return;
+        }
+        const factorBlock = await secondFactorBlock(cache.payload);
+        if (factorBlock) {
+          connection = "offline";
+          lastError = factorBlock;
+          info = "";
+          notify(factorBlock, true);
+          if (!dialog.open) dialog.showModal();
+          return;
+        }
+      }
       while (cache.pending && !stale && active) {
         const payload = cache.payload;
         const { data: rows, error } = await client.rpc("avaluatro_save_workspace", {
@@ -349,6 +371,7 @@ export function createCloud({ readLocal, applyData, validate, serialize, notify,
           break;
         }
         setCache({ ...cache, base: payload, revision: rows[0].revision, pending: cache.payload !== payload });
+        if (workspaceHasPupilData(payload)) recordCloudAudit("cloud-sync", { pupils: payload.students?.length || 0 });
       }
       connection = "connected";
       if (!cache.conflict) lastError = "";
@@ -416,6 +439,10 @@ export function createCloud({ readLocal, applyData, validate, serialize, notify,
         }
       }
       if (!passwordInput.value) throw new Error("Introdueix la contrasenya.");
+      if (action === "signup") {
+        const policyError = passwordPolicyError(passwordInput.value);
+        if (policyError) throw new Error(policyError);
+      }
       previousLocalMode = localStorage.getItem(LOCAL_MODE_KEY);
       localStorage.removeItem(LOCAL_MODE_KEY);
       changedLocalMode = true;
@@ -427,7 +454,7 @@ export function createCloud({ readLocal, applyData, validate, serialize, notify,
               terms_accepted: termsInput.checked,
               privacy_accepted: privacyInput.checked,
               legal_acceptance_at: new Date().toISOString(),
-              legal_documents_version: "2026-11-18"
+              legal_documents_version: "2026-12-16"
             }
           }
         : { emailRedirectTo: redirectTo };
@@ -457,6 +484,8 @@ export function createCloud({ readLocal, applyData, validate, serialize, notify,
     const submit = recoveryForm.querySelector("button");
     submit.disabled = true;
     try {
+      const policyError = passwordPolicyError(newPasswordInput.value);
+      if (policyError) throw new Error(policyError);
       const { data: result, error } = await client.auth.updateUser({ password: newPasswordInput.value });
       if (error) throw error;
       newPasswordInput.value = "";
@@ -539,6 +568,75 @@ export function createCloud({ readLocal, applyData, validate, serialize, notify,
   });
   setInterval(() => sync(), 30000);
 
+  async function secondFactorBlock(payload) {
+    if (!workspaceHasPupilData(payload) || !client?.auth?.mfa?.getAuthenticatorAssuranceLevel) return "";
+    const { data, error } = await client.auth.mfa.getAuthenticatorAssuranceLevel();
+    if (error) return "Activa l'autenticació de doble factor al projecte abans de sincronitzar dades d'alumnat.";
+    if (data?.currentLevel === "aal2") return "";
+    if (data?.nextLevel === "aal2") return "Introdueix el codi del segon factor per sincronitzar dades d'alumnat.";
+    return "Configura un segon factor (TOTP) abans de sincronitzar dades d'alumnat.";
+  }
+
+  async function recordCloudAudit(action, detail) {
+    recordAudit(localStorage, { action, detail });
+    if (!client?.from) return;
+    try {
+      await client.from("avaluatro_audit").insert({ action, detail });
+    } catch {
+      // The audit table is absent until schema.sql is applied again. The local record remains.
+    }
+  }
+
+  const mfaPanel = document.querySelector("#cloud-mfa");
+  const mfaCode = document.querySelector("#cloud-mfa-code");
+  const mfaSecret = document.querySelector("#cloud-mfa-secret");
+  const mfaQr = document.querySelector("#cloud-mfa-qr");
+  let mfaFactorId = "";
+  document.querySelector("#cloud-mfa-enroll")?.addEventListener("click", async () => {
+    if (!client?.auth?.mfa?.enroll) {
+      notify("Aquest projecte no exposa el segon factor. Activa TOTP a Supabase abans de pujar alumnat.", true);
+      return;
+    }
+    const { data, error } = await client.auth.mfa.enroll({ factorType: "totp", friendlyName: "Avaluatró" });
+    if (error) {
+      notify(error.message, true);
+      return;
+    }
+    mfaFactorId = data.id;
+    if (mfaSecret) mfaSecret.textContent = data.totp?.secret || "";
+    if (mfaQr && data.totp?.qr_code) {
+      mfaQr.src = data.totp.qr_code;
+      mfaQr.hidden = false;
+    }
+    if (mfaPanel) mfaPanel.hidden = false;
+  });
+  document.querySelector("#cloud-mfa-verify")?.addEventListener("click", async () => {
+    try {
+      if (!client?.auth?.mfa) throw new Error("El segon factor no està disponible en aquest projecte.");
+      let factorId = mfaFactorId;
+      if (!factorId) {
+        const listed = await client.auth.mfa.listFactors();
+        if (listed.error) throw listed.error;
+        factorId = listed.data?.totp?.find(factor => factor.status === "verified")?.id || "";
+      }
+      if (!factorId) throw new Error("Configura primer el segon factor.");
+      const challenge = await client.auth.mfa.challenge({ factorId });
+      if (challenge.error) throw challenge.error;
+      const verified = await client.auth.mfa.verify({
+        factorId,
+        challengeId: challenge.data.id,
+        code: mfaCode?.value?.trim() || ""
+      });
+      if (verified.error) throw verified.error;
+      if (mfaCode) mfaCode.value = "";
+      lastError = "";
+      notify("Segon factor confirmat.");
+      await sync();
+    } catch (error) {
+      notify(error.message || String(error), true);
+    }
+  });
+
   return {
     start() {
       try {
@@ -582,6 +680,9 @@ export function createCloud({ readLocal, applyData, validate, serialize, notify,
       display();
       sync();
       return true;
+    },
+    audit(action, detail) {
+      recordCloudAudit(action, detail);
     }
   };
 }

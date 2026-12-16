@@ -44,6 +44,7 @@ window.confirm = () => {
   return true;
 };
 let session = null;
+let registeredPassword = "correct-password";
 let callback;
 let remote = reauthTest
   ? { revision: 1, payload: { value: "previous remote" } }
@@ -71,7 +72,7 @@ window.supabase = {
         onAuthStateChange(fn) { callback = fn; },
         async getSession() { return { data: { session }, error: null }; },
         async signInWithPassword({ email, password }) {
-          if (email !== "teacher@example.com" || password !== "correct-password") {
+          if (email !== "teacher@example.com" || password !== registeredPassword) {
             return { data: { session: null }, error: { message: "Invalid login credentials" } };
           }
           session = { user: { id: "teacher" } };
@@ -79,7 +80,8 @@ window.supabase = {
           return { data: { session }, error: null };
         },
         async signUp({ email, password, options }) {
-          if (email !== "teacher@example.com" || password !== "correct-password" || options.emailRedirectTo !== location.origin + location.pathname) throw new Error("Incorrect signup parameters");
+          if (email !== "teacher@example.com" || password !== "correct-password-1" || options.emailRedirectTo !== location.origin + location.pathname) throw new Error("Incorrect signup parameters");
+          registeredPassword = password;
           if (signupConfirmation) return { data: { session: null }, error: null };
           session = { user: { id: "teacher" } };
           callback("SIGNED_IN", session);
@@ -172,10 +174,10 @@ async function run() {
     callback("PASSWORD_RECOVERY", session);
     await waitFor(() => !document.querySelector("#cloud-recovery-form").hidden, "Recovery form opens");
     assert(document.querySelector("#cloud-config-form").hidden, "Sign-in form hidden during recovery");
-    document.querySelector("#cloud-new-password").value = "new-password";
+    document.querySelector("#cloud-new-password").value = "new-password-1";
     document.querySelector("#cloud-recovery-form").requestSubmit();
     await waitFor(() => remote?.revision === 1 && status() === "Núvol sincronitzat", "Recovery activates cloud after update");
-    assert(updatedPassword === "new-password", "New password passed to Supabase");
+    assert(updatedPassword === "new-password-1", "New password passed to Supabase");
     assert(document.querySelector("#cloud-new-password").value === "", "New password cleared after update");
     results.textContent = "PASS: password recovery and account activation";
     return;
@@ -200,7 +202,7 @@ async function run() {
   document.querySelector("#cloud-email").value = "teacher@example.com";
   if (immediateSignupTest) {
     signupConfirmation = false;
-    document.querySelector("#cloud-password").value = "correct-password";
+    document.querySelector("#cloud-password").value = "correct-password-1";
     click("#cloud-signup");
     await new Promise(resolve => setTimeout(resolve, 20));
     assert(remote === null, "Signup is blocked until both legal consents are accepted");
@@ -219,13 +221,13 @@ async function run() {
   click("#cloud-reset");
   await waitFor(() => resetEmail === "teacher@example.com", "Password reset requested");
   assert(!cloud.isActive(), "Password reset keeps local mode");
-  document.querySelector("#cloud-password").value = "correct-password";
+  document.querySelector("#cloud-password").value = "correct-password-1";
   document.querySelector("#cloud-terms").checked = true;
   document.querySelector("#cloud-privacy").checked = true;
   click("#cloud-signup");
   await waitFor(() => document.querySelector("#cloud-detail").textContent.includes("confirmació"), "Signup confirmation instructions");
   assert(!cloud.isActive() && remote === null, "Unconfirmed signup does not sync");
-  document.querySelector("#cloud-password").value = "correct-password";
+  document.querySelector("#cloud-password").value = "correct-password-1";
   click("#cloud-signin");
   await waitFor(() => remote?.revision === 1 && status() === "Núvol sincronitzat", "Initial upload");
   assert(visible.value === "local" && remote.payload.value === "local", "Confirmed local copy is uploaded");

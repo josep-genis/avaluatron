@@ -34,6 +34,9 @@ begin
   if new_payload is null or jsonb_typeof(new_payload) <> 'object' then
     raise exception 'Workspace must be a JSON object';
   end if;
+  if octet_length(new_payload::text) > 1500000 then
+    raise exception 'Workspace payload exceeds 1.5 MB';
+  end if;
 
   if expected_revision is null then
     return query
@@ -54,3 +57,26 @@ $$;
 
 revoke all on function public.avaluatro_save_workspace(bigint, jsonb) from public, anon, authenticated;
 grant execute on function public.avaluatro_save_workspace(bigint, jsonb) to authenticated;
+
+-- Append-only record of exports and cloud sync. Detail must stay free of pupil names.
+create table if not exists public.avaluatro_audit (
+  id bigint generated always as identity primary key,
+  user_id uuid not null default auth.uid() references auth.users(id) on delete cascade,
+  occurred_at timestamptz not null default now(),
+  action text not null check (char_length(action) between 1 and 80),
+  detail jsonb not null default '{}'::jsonb check (jsonb_typeof(detail) = 'object' and octet_length(detail::text) <= 2000)
+);
+
+alter table public.avaluatro_audit enable row level security;
+revoke all on public.avaluatro_audit from public, anon, authenticated;
+grant select, insert on public.avaluatro_audit to authenticated;
+
+drop policy if exists "Users read their own audit" on public.avaluatro_audit;
+create policy "Users read their own audit"
+  on public.avaluatro_audit for select to authenticated
+  using ((select auth.uid()) = user_id);
+
+drop policy if exists "Users append their own audit" on public.avaluatro_audit;
+create policy "Users append their own audit"
+  on public.avaluatro_audit for insert to authenticated
+  with check ((select auth.uid()) = user_id);

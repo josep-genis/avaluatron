@@ -1,4 +1,5 @@
 import { applyAppearance, PALETTES, MODES } from "./themes.js";
+import { supportDataAuthorised } from "./compliance.js";
 import { data, state } from "./state.js";
 import { EDUCATIONAL_LEVELS } from "./education.js";
 import { isBankCompetency, withoutUnmodifiedBank } from "./competency-bank.js";
@@ -83,6 +84,7 @@ content.addEventListener("click", event => {
 });
 
 function studentAdaptationBadges(student) {
+  if (!supportDataAuthorised()) return "";
   return (student.adaptations || []).map(adaptation =>
     `<span class="student-adaptation-badge">${escapeHtml(STUDENT_ADAPTATIONS[adaptation])}</span>`
   ).join("");
@@ -90,7 +92,7 @@ function studentAdaptationBadges(student) {
 
 function gradeSourceLabel(source) {
   if (source === "recovered") return "Recuperada/millorada";
-  if (source === "adapted") return "Adaptada";
+  if (source === "adapted" && supportDataAuthorised()) return "Adaptada";
   return "";
 }
 
@@ -656,7 +658,9 @@ function renderStudents() {
   const additionalGroupFilter = data.additionalGroups.length
     ? `<select class="search-input group-filter" id="additional-group-filter" aria-label="Filtra per grup addicional"><option value="">Tots els grups addicionals</option>${data.additionalGroups.map(group => `<option value="${escapeHtml(group.id)}" ${state.selectedAdditionalGroupId === group.id ? "selected" : ""}>${escapeHtml(group.name)}</option>`).join("")}</select>`
     : "";
-  const adaptationFilter = `<select class="search-input group-filter" id="student-adaptation-filter" aria-label="Filtra per adaptació"><option value="">Totes les adaptacions</option>${Object.entries(STUDENT_ADAPTATIONS).map(([key, label]) => `<option value="${key}" ${state.studentAdaptationFilter === key ? "selected" : ""}>${label}</option>`).join("")}</select>`;
+  const adaptationFilter = supportDataAuthorised()
+    ? `<select class="search-input group-filter" id="student-adaptation-filter" aria-label="Filtra per adaptació"><option value="">Totes les adaptacions</option>${Object.entries(STUDENT_ADAPTATIONS).map(([key, label]) => `<option value="${key}" ${state.studentAdaptationFilter === key ? "selected" : ""}>${label}</option>`).join("")}</select>`
+    : "";
   const action = `<button class="button" type="button" data-action="import-students-csv" title="Columnes: nom, cognom, grup classe, desdoblament (opcional)">${icon("upload")} Importa CSV</button><button class="button button-primary" type="button" data-action="create-student">${icon("plus")} Afegeix alumne</button>`;
   const filters = `<div class="student-filters"><select class="search-input group-filter" id="class-group-filter" aria-label="Filtra per grup classe">${classGroupOptions(state.selectedClassGroupId)}</select>${subgroupFilter}${additionalGroupFilter}${adaptationFilter}<select class="search-input group-filter" id="student-sort" aria-label="Ordena alumnat">${studentSortOptions(state.studentSort)}</select><input class="search-input" id="student-search" type="search" placeholder="Cerca un alumne…" value="${escapeHtml(state.studentQuery)}" aria-label="Cerca un alumne"></div>`;
   content.innerHTML = `${pageHeading("GRUP I SEGUIMENT", "Alumnes", "Consulta els perfils i el progrés competencial del teu grup.", action)}
@@ -771,7 +775,7 @@ function renderStudentDetail() {
     <span class="student-subject-card-grade"><span>Mitjana transversal</span>${gradeBadgeWithSource(transversalAverage, combineGradeSources(ratedTransversals))}</span>
   </article>` : "";
   content.innerHTML = `<button class="detail-back" type="button" data-back="students">${icon("arrow-left")} Torna als alumnes</button>
-    ${pageHeading("PERFIL D'ALUMNE", escapeHtml(studentDisplayName(student)), `${getStudentGroupLabel(student)} · Assignatures i nivells actuals${student.adaptations?.length ? ` · ${student.adaptations.map(adaptation => STUDENT_ADAPTATIONS[adaptation]).join(", ")}` : ""}`, `<button class="button" type="button" data-edit-student="${student.id}">${icon("edit-pencil")} Edita alumne</button>`)}
+    ${pageHeading("PERFIL D'ALUMNE", escapeHtml(studentDisplayName(student)), `${getStudentGroupLabel(student)} · Assignatures i nivells actuals${supportDataAuthorised() && student.adaptations?.length ? ` · ${student.adaptations.map(adaptation => STUDENT_ADAPTATIONS[adaptation]).join(", ")}` : ""}`, `<button class="button" type="button" data-edit-student="${student.id}">${icon("edit-pencil")} Edita alumne</button>`)}
     <section class="panel"><div class="panel-heading"><div><h2 class="section-title">Assignatures i competències</h2><span class="section-caption">Les mitjanes d'assignatura inclouen les competències específiques; les transversals s'agreguen entre les assignatures cursades.</span></div><span class="badge">${subjectLevels.length + (transversalCard ? 1 : 0)} ${(subjectLevels.length + (transversalCard ? 1 : 0)) === 1 ? "element" : "elements"}</span></div>
       ${levelCards || transversalCard ? `<div class="student-subject-list">${levelCards}${transversalCard}</div>` : emptyState("Cap nivell assignat", "Aquest alumne encara no té cap assignatura vinculada al seu grup classe.")}</section>`;
 }

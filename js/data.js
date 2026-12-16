@@ -1,4 +1,5 @@
 import { DEFAULT_APPEARANCE, isValidAppearance } from "./themes.js";
+import { supportDataAuthorised } from "./compliance.js";
 import { EDUCATIONAL_LEVEL_NAMES } from "./education.js";
 import { mergeCompetencyBank, migrateLegacyTransversalCompetencies } from "./competency-bank.js";
 import {
@@ -161,7 +162,7 @@ export function getStudentEvaluationDescriptor(activity, student, evidence, leve
   const commonDescriptor = isQuestion
     ? evidence.answerKey || ""
     : evidence.descriptors?.[String(level)] || "";
-  if (isQuestion) return commonDescriptor;
+  if (isQuestion || !supportDataAuthorised()) return commonDescriptor;
   const adaptations = student.adaptations || [];
   const specificDescriptors = adaptations.map(adaptation =>
     activity.adaptedDescriptors?.[adaptation]?.[evidence.id]?.[String(level)] || ""

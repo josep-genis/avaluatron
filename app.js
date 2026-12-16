@@ -30,6 +30,9 @@ import {
 } from "./js/assessment.js";
 import { initializeNavigation, syncNavigation } from "./js/navigation.js";
 import { createCloud } from "./js/cloud.js";
+import {
+  loadComplianceProfile, pupilProfileError, recordAudit, saveComplianceProfile
+} from "./js/compliance.js";
 import { enableReordering } from "./js/reorder.js";
 import {
   exportActivityTable, exportActivityGroupsTable, exportActivityRubricTable,
@@ -54,6 +57,7 @@ const dialogContent = document.querySelector("#dialog-content");
 const toast = document.querySelector("#toast");
 let toastTimer;
 let cloud;
+let pendingExport = null;
 
 function loadData() {
   const saved = localStorage.getItem(STORAGE_KEY);
@@ -169,6 +173,39 @@ function openTeacherProfileDialog() {
   dialogForm.dataset.recordId = "";
 }
 
+function requirePupilProfile() {
+  const error = pupilProfileError(loadComplianceProfile());
+  if (!error) return true;
+  showToast(error, true);
+  openComplianceDialog();
+  return false;
+}
+
+function openComplianceDialog() {
+  const profile = loadComplianceProfile();
+  const check = (name, checked) => `<label class="checkbox-label"><input type="checkbox" name="${name}" ${checked ? "checked" : ""}> `;
+  openDialog("Protecció de dades", "El centre educatiu és el responsable del tractament. Aquesta fitxa no substitueix el contracte amb l'encarregat ni l'avaluació d'impacte.", `<div class="form-grid">
+    <div class="field full"><label for="compliance-centre">Centre responsable</label><input id="compliance-centre" name="centreName" required maxlength="160" value="${escapeHtml(profile.centreName)}"></div>
+    <div class="field"><label for="compliance-contact">Correu del responsable</label><input id="compliance-contact" name="contactEmail" type="email" required maxlength="160" value="${escapeHtml(profile.contactEmail)}"></div>
+    <div class="field"><label for="compliance-dpo">Delegat de protecció de dades (opcional)</label><input id="compliance-dpo" name="dpoEmail" type="email" maxlength="160" value="${escapeHtml(profile.dpoEmail)}"></div>
+    <div class="field full"><label for="compliance-authority">Autoritat de control</label><select id="compliance-authority" name="authority" required>
+      <option value="" ${profile.authority ? "" : "selected"}>Tria una autoritat</option>
+      <option value="apdcat" ${profile.authority === "apdcat" ? "selected" : ""}>APDCAT — centre públic de Catalunya</option>
+      <option value="aepd" ${profile.authority === "aepd" ? "selected" : ""}>AEPD — centre concertat o privat</option>
+    </select></div>
+    <div class="field full">${check("centreIsController", profile.centreIsController)}El centre és el responsable del tractament i aquesta eina no ho és.</label></div>
+    <div class="field full">${check("toolAuthorised", profile.toolAuthorised)}El centre ha autoritzat per escrit l'ús d'aquesta eina per a l'avaluació.</label></div>
+    <div class="field full">${check("purposeLimitation", profile.purposeLimitation)}Les observacions es limiten a la funció docent i no hi incorporo dades de salut, família o diagnòstics.</label></div>
+    <div class="field full">${check("supportDataAuthorised", profile.supportDataAuthorised)}El centre autoritza etiquetes d'adaptació, només visibles per al professorat que intervé.</label></div>
+    <div class="field full">${check("euRegionConfirmed", profile.euRegionConfirmed)}He comprovat que el projecte Supabase és a l'Espai Econòmic Europeu.</label></div>
+    <div class="field full">${check("art28Acknowledged", profile.art28Acknowledged)}El centre té un contracte de l'article 28 amb qui hostatja el núvol.</label></div>
+    <div class="field full">${check("dpiaAcknowledged", profile.dpiaAcknowledged)}El centre ha fet l'avaluació d'impacte d'aquest tractament.</label></div>
+    <p class="field-hint">Les tres darreres confirmacions són obligatòries abans de pujar alumnat al núvol. Consulta la <a href="privacitat.html" target="_blank" rel="noopener">política de privacitat</a>.</p>
+  </div>`, "Desa la fitxa");
+  dialogForm.dataset.formType = "compliance-profile";
+  dialogForm.dataset.recordId = "";
+}
+
 function openStudentDialog() {
   openStudentDialogFor();
 }
@@ -179,6 +216,7 @@ function openStudentDialogFor(studentId = null) {
     showToast("No s'ha trobat l'alumne que vols editar.", true);
     return;
   }
+  if (!studentId && !requirePupilProfile()) return;
   const editing = Boolean(student);
   const enrollment = student ? getStudentEnrollment(student, data.currentAcademicYearId) : null;
   const classGroupId = enrollment?.classGroupId || "";
@@ -207,9 +245,16 @@ function openStudentDialogFor(studentId = null) {
 function studentAdaptationFields(selectedAdaptations) {
   const selected = new Set(selectedAdaptations);
   if (selected.has("curricular")) selected.add("methodological");
+  const profile = loadComplianceProfile();
+  if (!profile.supportDataAuthorised || pupilProfileError(profile)) {
+    if (!selected.size) {
+      return `<p class="field-hint">Les adaptacions curriculars i metodològiques estan desactivades. El centre les pot autoritzar des de Protecció de dades, només per al professorat que intervé amb l'alumne.</p>`;
+    }
+    return `<fieldset class="field full"><legend>Etiquetes d'adaptació ja desades</legend><p>${[...selected].map(key => escapeHtml(STUDENT_ADAPTATIONS[key] || key)).join(", ")}</p><label class="checkbox-label"><input type="checkbox" name="clearAdaptations"> Elimina aquestes etiquetes d'aquest alumne</label></fieldset>`;
+  }
   return `<fieldset class="field full student-adaptation-options"><legend>Etiquetes d'adaptació</legend><div>${Object.entries(STUDENT_ADAPTATIONS).map(([key, label]) =>
     `<label class="student-adaptation-toggle"><input type="checkbox" role="switch" name="adaptations" value="${key}" ${selected.has(key) ? "checked" : ""}><span class="student-adaptation-switch" aria-hidden="true"></span><span>${label}</span></label>`
-  ).join("")}</div><span class="field-hint">L'adaptació curricular inclou automàticament la metodològica. Les etiquetes s'utilitzaran per mostrar els criteris d'avaluació corresponents.</span></fieldset>`;
+  ).join("")}</div><span class="field-hint">Dada de suport educatiu. L'adaptació curricular inclou la metodològica. No la mostris a qui no intervé amb l'alumne.</span></fieldset>`;
 }
 
 function studentAdditionalGroupFields(selectedIds) {
@@ -289,29 +334,38 @@ function deleteStudent(studentId) {
     assessmentCount ? `${assessmentCount} ${assessmentCount === 1 ? "qualificació" : "qualificacions"}` : "",
     dailyAssessmentCount ? `${dailyAssessmentCount} ${dailyAssessmentCount === 1 ? "seguiment diari" : "seguiments diaris"}` : ""
   ].filter(Boolean).join(" i ");
-  if (!globalThis.confirm(`Vols eliminar el perfil de «${studentDisplayName(student)}»?${impact ? ` També s'eliminaran ${impact}.` : ""} Se'l traurà de les matrícules i agrupaments. Aquesta acció no es pot desfer.`)) return;
+  if (!globalThis.confirm(`Vols eliminar el perfil de «${studentDisplayName(student)}»?${impact ? ` També s'eliminaran ${impact}.` : ""} Se'l traurà de les matrícules i agrupaments. Aquesta acció no es pot desfer. Les exportacions ja descarregades no s'esborren.`)) return;
   const previousData = clone(data);
-  data.students = data.students.filter(item => item.id !== studentId);
-  data.assessments = data.assessments.filter(item => item.studentId !== studentId);
-  data.dailyAssessments = data.dailyAssessments.filter(item => item.studentId !== studentId);
-  data.subjectExemptions = data.subjectExemptions.filter(item => item.studentId !== studentId);
-  data.activityExemptions = data.activityExemptions.filter(item => item.studentId !== studentId);
-  for (const offer of data.teachingOffers) {
-    offer.studentIds = offer.studentIds.filter(id => id !== studentId);
-  }
-  for (const activity of data.activities) {
-    for (const group of activity.groups) {
-      group.studentIds = group.studentIds.filter(id => id !== studentId);
-    }
-  }
+  const removed = purgeStudent(studentId);
   if (!saveData()) {
     setData(previousData);
     render();
     return;
   }
+  recordAudit(localStorage, { action: "student-erasure", detail: removed });
+  cloud?.audit?.("student-erasure", removed);
   if (dialog.open) dialog.close();
   setView("students");
   showToast("Alumne eliminat.");
+}
+
+function purgeStudent(studentId) {
+  const assessments = data.assessments.filter(item => item.studentId === studentId).length;
+  const daily = data.dailyAssessments.filter(item => item.studentId === studentId).length;
+  data.students = data.students.filter(item => item.id !== studentId);
+  data.assessments = data.assessments.filter(item => item.studentId !== studentId);
+  data.dailyAssessments = data.dailyAssessments.filter(item => item.studentId !== studentId);
+  data.subjectExemptions = (data.subjectExemptions || []).filter(item => item.studentId !== studentId);
+  data.activityExemptions = (data.activityExemptions || []).filter(item => item.studentId !== studentId);
+  for (const offer of data.teachingOffers || []) {
+    offer.studentIds = (offer.studentIds || []).filter(id => id !== studentId);
+  }
+  for (const activity of data.activities) {
+    for (const group of activity.groups || []) {
+      group.studentIds = group.studentIds.filter(id => id !== studentId);
+    }
+  }
+  return { assessments, daily };
 }
 
 function deleteActivity(activityId) {
@@ -839,16 +893,41 @@ function openActivityDialog(activityId = null) {
   }
 }
 
+function workspaceHasPeople() {
+  return data.students.length > 0 || (data.assessments || []).length > 0 || (data.dailyAssessments || []).length > 0;
+}
+
+function authorizeExport(action, run) {
+  if (!workspaceHasPeople()) {
+    run();
+    return;
+  }
+  if (!requirePupilProfile()) return;
+  pendingExport = { action, run };
+  openDialog("Exporta dades d'alumnat", "El fitxer conté dades de menors. Desa'l només als sistemes del centre. Avaluatró no el pot esborrar després.", `<div class="form-grid">
+    <div class="field full"><label for="export-purpose">Finalitat</label><select id="export-purpose" name="purpose" required>
+      <option value="backup">Còpia de seguretat del centre</option>
+      <option value="teaching">Informe per a l'alumne o la família</option>
+      <option value="inspection">Requeriment del centre o de la inspecció</option>
+    </select></div>
+    <div class="field full"><label class="checkbox-label"><input type="checkbox" name="schoolCopy" required> El fitxer es conservarà al centre i no s'enviarà a un servei aliè.</label></div>
+  </div>`, "Exporta");
+  dialogForm.dataset.formType = "export-authorization";
+  dialogForm.dataset.recordId = action;
+}
+
 function exportData() {
-  const exported = { ...withoutUnmodifiedBank(data), savedAt: data.savedAt || new Date().toISOString(), exportedAt: new Date().toISOString() };
-  const blob = new Blob([`${JSON.stringify(exported, null, 2)}\n`], { type: "application/json" });
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement("a");
-  link.href = url;
-  link.download = `avaluatro-dades-${new Date().toISOString().slice(0, 10)}.json`;
-  link.click();
-  URL.revokeObjectURL(url);
-  showToast("Còpia JSON exportada.");
+  authorizeExport("export-json", () => {
+    const exported = { ...withoutUnmodifiedBank(data), savedAt: data.savedAt || new Date().toISOString(), exportedAt: new Date().toISOString() };
+    const blob = new Blob([`${JSON.stringify(exported, null, 2)}\n`], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = `avaluatro-dades-${new Date().toISOString().slice(0, 10)}.json`;
+    link.click();
+    URL.revokeObjectURL(url);
+    showToast("Còpia JSON exportada.");
+  });
 }
 
 function importData(file) {
@@ -856,6 +935,7 @@ function importData(file) {
   reader.onerror = () => showToast("No s'ha pogut llegir el fitxer seleccionat.", true);
   reader.onload = () => {
     try {
+      if (!requirePupilProfile()) return;
       const imported = validateData(JSON.parse(String(reader.result)));
       const formatDate = value => new Date(value).toLocaleString("ca-ES");
       const importedTime = Date.parse(imported.savedAt);
@@ -887,6 +967,7 @@ function importStudentsCsv(file) {
   const reader = new FileReader();
   reader.onerror = () => showToast("No s'ha pogut llegir el fitxer seleccionat.", true);
   reader.onload = () => {
+    if (!requirePupilProfile()) return;
     const { students, errors, skipped } = planStudentImport(String(reader.result), data);
     if (errors.length) {
       const shown = errors.slice(0, 5).join(" ");
@@ -924,6 +1005,7 @@ function importDailyCsv(file, context) {
   const reader = new FileReader();
   reader.onerror = () => showToast("No s'ha pogut llegir el fitxer seleccionat.", true);
   reader.onload = () => {
+    if (!requirePupilProfile()) return;
     let plan;
     try {
       plan = planDailyImport(String(reader.result));
@@ -998,6 +1080,7 @@ document.querySelector(".brand").addEventListener("click", event => {
   setView("overview");
 });
 document.querySelector("#export-button").addEventListener("click", exportData);
+document.querySelector("#compliance-button").addEventListener("click", () => openComplianceDialog());
 document.querySelector("#teacher-profile-button").addEventListener("click", () => setView("teacher-profile"));
 document.querySelector("#import-button").addEventListener("click", () => document.querySelector("#import-file").click());
 document.querySelector("#import-file").addEventListener("change", event => {
@@ -1034,42 +1117,51 @@ document.addEventListener("click", event => {
     return;
   }
   if (event.target.closest("[data-import-daily-csv]")) {
+    if (!requirePupilProfile()) return;
     document.querySelector("#daily-csv-file").click();
     return;
   }
   const groupAssessmentFormsButton = event.target.closest("[data-export-group-assessment-forms]");
   if (groupAssessmentFormsButton) {
     groupAssessmentFormsButton.closest("details")?.removeAttribute("open");
-    openActivityGroupAssessmentDocumentDialog();
+    authorizeExport("export-forms", () => openActivityGroupAssessmentDocumentDialog());
     return;
   }
   const rubricTableExportButton = event.target.closest("[data-export-activity-rubric]");
   if (rubricTableExportButton) {
+    authorizeExport("export-rubric", () => {
     const result = exportActivityRubricTable(rubricTableExportButton.dataset.exportActivityRubric);
     rubricTableExportButton.closest("details")?.removeAttribute("open");
     showToast(result.message, !result.ok);
+    });
     return;
   }
   const rubricPdfExportButton = event.target.closest("[data-export-activity-rubric-pdf]");
   if (rubricPdfExportButton) {
     rubricPdfExportButton.closest("details")?.removeAttribute("open");
-    if (!openActivityRubricReport()) {
-      showToast("No s'ha pogut obrir el PDF de la rúbrica. Permet les finestres emergents del navegador.", true);
-    }
+    authorizeExport("export-rubric-pdf", () => {
+      if (!openActivityRubricReport()) {
+        showToast("No s'ha pogut obrir el PDF de la rúbrica. Permet les finestres emergents del navegador.", true);
+      }
+    });
     return;
   }
   const groupTableExportButton = event.target.closest("[data-export-activity-groups]");
   if (groupTableExportButton) {
-    const result = exportActivityGroupsTable(groupTableExportButton.dataset.exportActivityGroups);
-    groupTableExportButton.closest("details")?.removeAttribute("open");
-    showToast(result.message, !result.ok);
+    authorizeExport("export-groups", () => {
+      const result = exportActivityGroupsTable(groupTableExportButton.dataset.exportActivityGroups);
+      groupTableExportButton.closest("details")?.removeAttribute("open");
+      showToast(result.message, !result.ok);
+    });
     return;
   }
   const tableExportButton = event.target.closest("[data-export-activity-table]");
   if (tableExportButton) {
-    const result = exportActivityTable(tableExportButton.dataset.exportActivityTable);
-    tableExportButton.closest("details")?.removeAttribute("open");
-    showToast(result.message, !result.ok);
+    authorizeExport("export-table", () => {
+      const result = exportActivityTable(tableExportButton.dataset.exportActivityTable);
+      tableExportButton.closest("details")?.removeAttribute("open");
+      showToast(result.message, !result.ok);
+    });
     return;
   }
   const studentReportButton = event.target.closest("[data-export-student-report]");
@@ -1077,6 +1169,7 @@ document.addEventListener("click", event => {
   const activityGroupReportsButton = event.target.closest("[data-export-activity-group-reports]");
   if (activityReportsButton) {
     activityReportsButton.closest("details")?.removeAttribute("open");
+    authorizeExport("export-reports", () => {
     activityReportsButton.disabled = true;
     showToast("Generant els informes PDF...");
     exportActivityReportsBatch().then(count => {
@@ -1087,11 +1180,13 @@ document.addEventListener("click", event => {
     }).finally(() => {
       activityReportsButton.disabled = false;
     });
+    });
     return;
   }
   const trimesterReportsButton = event.target.closest("[data-export-trimester-reports]");
   if (trimesterReportsButton) {
     const trimester = trimesterReportsButton.parentElement.querySelector("[data-trimester-report-select]")?.value;
+    authorizeExport("export-trimester", () => {
     trimesterReportsButton.disabled = true;
     showToast("Generant els informes trimestrals...");
     exportTrimesterReportsBatch(trimester).then(count => {
@@ -1102,21 +1197,27 @@ document.addEventListener("click", event => {
     }).finally(() => {
       trimesterReportsButton.disabled = false;
     });
+    });
     return;
   }
   if (studentReportButton || activityGroupReportsButton) {
     activityGroupReportsButton?.closest("details")?.removeAttribute("open");
+    authorizeExport(activityGroupReportsButton ? "export-group-reports" : "export-student-report", () => {
     const opened = activityGroupReportsButton
       ? openActivityGroupReports()
       : openActivityReport(studentReportButton?.dataset.exportStudentReport || null);
     if (!opened) showToast("No s'ha pogut obrir l'informe. Permet les finestres emergents per desar-lo com a PDF.", true);
+    });
     return;
   }
   const actionButton = event.target.closest("[data-action]");
   if (actionButton) {
     const action = actionButton.dataset.action;
     if (action === "create-student") openStudentDialog();
-    if (action === "import-students-csv") document.querySelector("#student-csv-file").click();
+    if (action === "import-students-csv") {
+      if (!requirePupilProfile()) return;
+      document.querySelector("#student-csv-file").click();
+    }
     if (action === "create-competency") openCompetencyDialog();
     if (action === "create-activity") openActivityDialog();
     if (action === "create-class-group") openClassGroupDialog();
@@ -1717,6 +1818,46 @@ dialogForm.addEventListener("submit", event => {
   const formType = dialogForm.dataset.formType;
   const recordId = dialogForm.dataset.recordId;
   const formData = new FormData(dialogForm);
+  if (formType === "compliance-profile") {
+    const profile = saveComplianceProfile({
+      centreName: formData.get("centreName"),
+      contactEmail: formData.get("contactEmail"),
+      dpoEmail: formData.get("dpoEmail"),
+      authority: formData.get("authority"),
+      centreIsController: formData.get("centreIsController") === "on",
+      toolAuthorised: formData.get("toolAuthorised") === "on",
+      purposeLimitation: formData.get("purposeLimitation") === "on",
+      supportDataAuthorised: formData.get("supportDataAuthorised") === "on",
+      euRegionConfirmed: formData.get("euRegionConfirmed") === "on",
+      art28Acknowledged: formData.get("art28Acknowledged") === "on",
+      dpiaAcknowledged: formData.get("dpiaAcknowledged") === "on"
+    });
+    const error = pupilProfileError(profile);
+    recordAudit(localStorage, { action: "compliance-profile", detail: { purpose: profile.authority || "unset" } });
+    if (error) {
+      showToast(error, true);
+      return;
+    }
+    dialog.close();
+    render();
+    showToast("Fitxa de protecció de dades desada en aquest navegador.");
+    return;
+  }
+  if (formType === "export-authorization") {
+    if (formData.get("schoolCopy") !== "on") {
+      showToast("Cal confirmar que el fitxer es queda al centre.", true);
+      return;
+    }
+    const job = pendingExport;
+    pendingExport = null;
+    const purpose = String(formData.get("purpose") || "");
+    const detail = { purpose, pupils: data.students.length, format: recordId };
+    recordAudit(localStorage, { action: recordId || "export", detail });
+    cloud?.audit?.(recordId || "export", detail);
+    dialog.close();
+    job?.run();
+    return;
+  }
   if (formType === "activity-group-assessment-document") {
     const components = {
       self: formData.get("includeSelfAssessment") === "on",
@@ -1835,7 +1976,15 @@ dialogForm.addEventListener("submit", event => {
     const classGroupId = String(formData.get("classGroupId") || "");
     const subgroupId = String(formData.get("subgroupId") || "");
     const additionalGroupIds = formData.getAll("additionalGroupIds").map(String);
-    const adaptations = formData.getAll("adaptations").map(String);
+    let adaptations = formData.getAll("adaptations").map(String);
+    const supportProfile = loadComplianceProfile();
+    if (!supportProfile.supportDataAuthorised || pupilProfileError(supportProfile)) {
+      if (adaptations.length) {
+        showToast("El centre no ha autoritzat desar etiquetes d'adaptació.", true);
+        return;
+      }
+      adaptations = formData.get("clearAdaptations") === "on" ? [] : (student?.adaptations || []);
+    }
     if (adaptations.includes("curricular") && !adaptations.includes("methodological")) {
       adaptations.unshift("methodological");
     }
@@ -2390,6 +2539,9 @@ content.addEventListener("input", event => {
 dialog.addEventListener("click", event => {
   if (event.target === dialog) dialog.close();
 });
+dialog.addEventListener("close", () => {
+  pendingExport = null;
+});
 
 content.addEventListener("change", event => {
   const subjectDashboardMode = event.target.closest("[data-subject-dashboard-mode]");
@@ -2417,6 +2569,10 @@ content.addEventListener("change", event => {
     const studentId = activityFeedback.dataset.studentId;
     const offeringId = activityFeedback.dataset.offeringId;
     const feedback = activityFeedback.value.trim();
+    if (feedback && !requirePupilProfile()) {
+      render();
+      return;
+    }
     const previousData = clone(data);
     const activity = data.activities.find(item => item.id === activityId);
     const student = data.students.find(item => item.id === studentId);
@@ -2600,7 +2756,13 @@ content.addEventListener("change", event => {
       if (dailySelect.value) assessment.levels[criterionId] = Number(dailySelect.value);
       else delete assessment.levels[criterionId];
     } else {
-      assessment.note = dailyNote.value.trim();
+      const note = dailyNote.value.trim();
+      if (note && !requirePupilProfile()) {
+        data.dailyAssessments = previousDailyAssessments;
+        render();
+        return;
+      }
+      assessment.note = note;
     }
     if (!Object.keys(assessment.levels).length && !assessment.note && !assessment.absent) {
       data.dailyAssessments = data.dailyAssessments.filter(item => item !== assessment);
