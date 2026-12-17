@@ -1,6 +1,7 @@
 /* Design tokens. Palettes (js/themes.js) only set --accent; modes set neutrals and status colors. */
 :root {
   --control-h: 36px;
+  --grade-font: Georgia, "Times New Roman", serif;
   font-family: "DM Sans", sans-serif;
   color: var(--ink);
   background: var(--page);
@@ -498,6 +499,19 @@ h1 { margin-bottom: 7px; font: 700 27px "Manrope", sans-serif; letter-spacing: -
 .assessment-table select:focus, input:focus, textarea:focus, select:focus { outline: 2px solid var(--accent-ring); border-color: var(--line-strong); }
 .grade-pill { display: inline-flex; min-width: 47px; justify-content: center; padding: 5px 8px; border-radius: 6px; font-weight: 700; }
 .grade-score { font-weight: 700; }
+.grade-pill,
+.grade-score,
+.activity-grade,
+.student-daily-average-value,
+.daily-followup-stat strong,
+.report-final-grade > strong,
+.assessment-table select,
+.swipe-card-criterion,
+.activity-metric-heading strong.grade-value,
+.activity-insight-metric > strong.grade-value {
+  font-family: var(--grade-font);
+  font-variant-numeric: lining-nums tabular-nums;
+}
 .grade-warning.grade-pill, .grade-warning.grade-score { background: var(--red-soft); color: var(--danger); }
 .grade-developing.grade-pill, .grade-developing.grade-score { background: var(--warn-soft); color: var(--warn); }
 .grade-achieved.grade-pill, .grade-achieved.grade-score { background: var(--accent-soft); color: var(--accent-ink); }

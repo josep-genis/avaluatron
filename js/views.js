@@ -918,7 +918,7 @@ function renderActivities() {
       const passRate = grades.length ? grades.filter(grade => grade >= 5).length / grades.length * 100 : null;
       const evaluatedRate = eligibleStudents.length ? grades.length / eligibleStudents.length * 100 : null;
       const nonAssessed = isNonAssessedActivity(activity);
-      const metric = (label, value, width, detail = "", colorClass = "") => `<div class="activity-metric"><div class="activity-metric-heading"><span>${label}</span><strong class="${colorClass}">${value}</strong></div><div class="progress-track"><div class="progress-fill ${colorClass}" style="width:${width}%"></div></div>${detail ? `<span class="activity-metric-detail">${detail}</span>` : ""}</div>`;
+      const metric = (label, value, width, detail = "", colorClass = "") => `<div class="activity-metric"><div class="activity-metric-heading"><span>${label}</span><strong class="${colorClass}${label === "Mitjana" ? " grade-value" : ""}">${value}</strong></div><div class="progress-track"><div class="progress-fill ${colorClass}" style="width:${width}%"></div></div>${detail ? `<span class="activity-metric-detail">${detail}</span>` : ""}</div>`;
       return `<article class="activity-card" data-open-activity="${escapeHtml(activity.id)}" tabindex="0" role="button" aria-label="Obre l'element avaluable ${escapeHtml(activity.title)}">
         <div class="activity-card-main">${icon(isQuestionBasedEvaluation(activity) ? "clipboard-check" : "notes", "activity-icon")}<div class="activity-info"><strong>${escapeHtml(activity.title)} <span class="badge activity-type ${isQuestionBasedEvaluation(activity) ? "gold" : ""}">${escapeHtml(activity.type)}</span></strong><span>${formatDate(activity.date)} · ${nonAssessed ? "No avaluable" : `${getEvaluationItems(activity).length} ${getEvaluationConfig(activity).itemLabelPlural}`} · ${offerings.length} ofertes vigents</span></div></div>
         ${nonAssessed ? '<div class="activity-metrics"><span class="activity-metric-detail">Activitat no avaluativa: no genera qualificacions.</span></div>' : `<div class="activity-metrics">${metric("Mitjana", formatGradeWithCode(average), gradeWidth(average), offerings.length > 1 ? "Tria una oferta per veure les notes" : "", gradeColorClass(average))}${metric("Aprovats", passRate === null ? "—" : `${Math.round(passRate)}%`, passRate || 0, passRate === null ? "Sense avaluacions" : "De l'alumnat avaluat")}${metric("Avaluats", evaluatedRate === null ? "—" : `${Math.round(evaluatedRate)}%`, evaluatedRate || 0, `${grades.length}/${eligibleStudents.length} alumnes de les ofertes vigents`)}</div>`}
@@ -948,7 +948,7 @@ function getActivityDashboardMarkup(activity, students) {
     ? Math.sqrt(values.reduce((sum, grade) => sum + (grade - average) ** 2, 0) / count)
     : null;
   const passRate = count ? values.filter(grade => grade >= 5).length / count * 100 : null;
-  const metric = (label, value, detail = "") => `<div class="activity-insight-metric"><span>${label}</span><strong>${value}</strong>${detail ? `<small>${detail}</small>` : ""}</div>`;
+  const metric = (label, value, detail = "") => `<div class="activity-insight-metric"><span>${label}</span><strong class="${label === "Mitjana" || label === "Mediana" ? "grade-value" : ""}">${value}</strong>${detail ? `<small>${detail}</small>` : ""}</div>`;
   const chart = buildActivityDistributionChart(grades, average, standardDeviation);
 
   return `<div class="activity-insight-metrics">
@@ -1756,7 +1756,7 @@ function getSubjectDashboardMarkup(subject, level, students) {
     : null;
   const passCount = values.filter(grade => grade >= 5).length;
   const passRate = count ? passCount / count * 100 : null;
-  const metric = (label, value, detail = "") => `<div class="activity-insight-metric"><span>${label}</span><strong>${value}</strong>${detail ? `<small>${detail}</small>` : ""}</div>`;
+  const metric = (label, value, detail = "") => `<div class="activity-insight-metric"><span>${label}</span><strong class="${label === "Mitjana" || label === "Mediana" ? "grade-value" : ""}">${value}</strong>${detail ? `<small>${detail}</small>` : ""}</div>`;
   const chart = buildActivityDistributionChart(grades, average, standardDeviation, "subject");
   const selectedCompetencyId = state.subjectDashboardMode === "competency"
     ? state.subjectDashboardCompetencyId || competencies[0]?.id || ""
