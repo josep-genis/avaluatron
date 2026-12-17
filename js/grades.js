@@ -247,8 +247,7 @@ export function getCompetencyGradeDetails(data, studentId, competencyId) {
 }
 
 export function getActivityGrade(data, studentId, activity, subjectId = null, offeringId = null) {
-  if (!isActivityIncludedInStudentGrades(data, studentId, activity.id) ||
-    subjectId && isStudentExemptFromSubject(data, studentId, subjectId)) return null;
+  if (subjectId && isStudentExemptFromSubject(data, studentId, subjectId)) return null;
   const offerings = offeringId
     ? getRelevantOfferings(data, activity.id, studentId, subjectId).filter(offer => offer.id === offeringId)
     : getRelevantOfferings(data, activity.id, studentId, subjectId);

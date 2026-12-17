@@ -44,9 +44,12 @@ export function getStudentReportData(activity, student, subjectId, offeringId = 
     return assessment?.discardedEvidenceIds?.includes(evidence.id) ||
       Number.isInteger(level) && level > 0 && level <= 5;
   }).length;
-  const gradeLabel = exempt
-    ? subjectExempt ? "Exempt/a de l’assignatura" : "Exempt/a de l’activitat"
-    : grade === null ? "Pendent d’avaluar" : formatGradeWithCode(grade);
+  const exemptionLabel = subjectExempt
+    ? "Exempt/a de l’assignatura"
+    : activityExempt ? "Exempt/a de l’activitat" : "";
+  const gradeLabel = grade !== null
+    ? `${formatGradeWithCode(grade)}${exemptionLabel ? ` (${exemptionLabel})` : ""}`
+    : exemptionLabel || "Pendent d’avaluar";
   const sequenceMode = data.subjects
     .flatMap(subject => subject.levels || [])
     .flatMap(level => level.situations || [])
@@ -66,7 +69,7 @@ export function getStudentReportData(activity, student, subjectId, offeringId = 
       : null;
     const result = discarded
       ? "Descartada: no computa a la nota"
-      : exempt
+      : exempt && !activityExempt
       ? "No avaluable (exempció)"
       : hasGrade
         ? `${level === NOT_SUBMITTED_LEVEL ? NOT_SUBMITTED_LABEL : testLabel || LEVEL_LABELS[level]} · ${formatGradeWithCode(SCORE_BY_LEVEL[level])}`

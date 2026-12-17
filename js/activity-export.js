@@ -70,7 +70,8 @@ export function exportActivityTable(format) {
       if (assessment?.discardedEvidenceIds?.includes(evidence.id)) return "DESCARTADA";
       return Number.isInteger(level) && level > 0 && level <= 5 ? level : null;
     });
-    const grade = exempt ? null : getActivityGrade(data, student.id, activity, offering.subjectId, offering.id);
+    const subjectExempt = isStudentExemptFromSubjectForActivity(data, student.id, activity.id, offering.subjectId);
+    const grade = subjectExempt ? null : getActivityGrade(data, student.id, activity, offering.subjectId, offering.id);
     const sequenceMode = data.subjects.flatMap(subject => subject.levels || [])
       .flatMap(level => level.situations || [])
       .flatMap(situation => situation.activities || [])
