@@ -177,33 +177,29 @@ function requirePupilProfile() {
   const error = pupilProfileError(loadComplianceProfile());
   if (!error) return true;
   showToast(error, true);
-  openComplianceDialog();
+  if (dialog.open) dialog.close();
+  setView("administration");
   return false;
 }
 
-function openComplianceDialog() {
-  const profile = loadComplianceProfile();
-  const check = (name, checked) => `<label class="checkbox-label"><input type="checkbox" name="${name}" ${checked ? "checked" : ""}> `;
-  openDialog("Protecció de dades", "El centre educatiu és el responsable del tractament. Aquesta fitxa no substitueix el contracte amb l'encarregat ni l'avaluació d'impacte.", `<div class="form-grid">
-    <div class="field full"><label for="compliance-centre">Centre responsable</label><input id="compliance-centre" name="centreName" required maxlength="160" value="${escapeHtml(profile.centreName)}"></div>
-    <div class="field"><label for="compliance-contact">Correu del responsable</label><input id="compliance-contact" name="contactEmail" type="email" required maxlength="160" value="${escapeHtml(profile.contactEmail)}"></div>
-    <div class="field"><label for="compliance-dpo">Delegat de protecció de dades (opcional)</label><input id="compliance-dpo" name="dpoEmail" type="email" maxlength="160" value="${escapeHtml(profile.dpoEmail)}"></div>
-    <div class="field full"><label for="compliance-authority">Autoritat de control</label><select id="compliance-authority" name="authority" required>
-      <option value="" ${profile.authority ? "" : "selected"}>Tria una autoritat</option>
-      <option value="apdcat" ${profile.authority === "apdcat" ? "selected" : ""}>APDCAT — centre públic de Catalunya</option>
-      <option value="aepd" ${profile.authority === "aepd" ? "selected" : ""}>AEPD — centre concertat o privat</option>
-    </select></div>
-    <div class="field full">${check("centreIsController", profile.centreIsController)}El centre és el responsable del tractament i aquesta eina no ho és.</label></div>
-    <div class="field full">${check("toolAuthorised", profile.toolAuthorised)}El centre ha autoritzat per escrit l'ús d'aquesta eina per a l'avaluació.</label></div>
-    <div class="field full">${check("purposeLimitation", profile.purposeLimitation)}Les observacions es limiten a la funció docent i no hi incorporo dades de salut, família o diagnòstics.</label></div>
-    <div class="field full">${check("supportDataAuthorised", profile.supportDataAuthorised)}El centre autoritza etiquetes d'adaptació, només visibles per al professorat que intervé.</label></div>
-    <div class="field full">${check("euRegionConfirmed", profile.euRegionConfirmed)}He comprovat que el projecte Supabase és a l'Espai Econòmic Europeu.</label></div>
-    <div class="field full">${check("art28Acknowledged", profile.art28Acknowledged)}El centre té un contracte de l'article 28 amb qui hostatja el núvol.</label></div>
-    <div class="field full">${check("dpiaAcknowledged", profile.dpiaAcknowledged)}El centre ha fet l'avaluació d'impacte d'aquest tractament.</label></div>
-    <p class="field-hint">Les tres darreres confirmacions són obligatòries abans de pujar alumnat al núvol. Consulta la <a href="privacitat.html" target="_blank" rel="noopener">política de privacitat</a>.</p>
-  </div>`, "Desa la fitxa");
-  dialogForm.dataset.formType = "compliance-profile";
-  dialogForm.dataset.recordId = "";
+function saveComplianceForm(formData) {
+  const profile = saveComplianceProfile({
+    centreName: formData.get("centreName"),
+    contactEmail: formData.get("contactEmail"),
+    dpoEmail: formData.get("dpoEmail"),
+    authority: formData.get("authority"),
+    centreIsController: formData.get("centreIsController") === "on",
+    toolAuthorised: formData.get("toolAuthorised") === "on",
+    purposeLimitation: formData.get("purposeLimitation") === "on",
+    supportDataAuthorised: formData.get("supportDataAuthorised") === "on",
+    euRegionConfirmed: formData.get("euRegionConfirmed") === "on",
+    art28Acknowledged: formData.get("art28Acknowledged") === "on",
+    dpiaAcknowledged: formData.get("dpiaAcknowledged") === "on"
+  });
+  const error = pupilProfileError(profile);
+  recordAudit(localStorage, { action: "compliance-profile", detail: { purpose: profile.authority || "unset" } });
+  render();
+  showToast(error || "Fitxa de protecció de dades desada en aquest navegador.", Boolean(error));
 }
 
 function openStudentDialog() {
@@ -1080,7 +1076,6 @@ document.querySelector(".brand").addEventListener("click", event => {
   setView("overview");
 });
 document.querySelector("#export-button").addEventListener("click", exportData);
-document.querySelector("#compliance-button").addEventListener("click", () => openComplianceDialog());
 document.querySelector("#teacher-profile-button").addEventListener("click", () => setView("teacher-profile"));
 document.querySelector("#import-button").addEventListener("click", () => document.querySelector("#import-file").click());
 document.querySelector("#import-file").addEventListener("change", event => {
@@ -1813,36 +1808,17 @@ dialogContent.addEventListener("change", event => {
   }
 });
 
+content.addEventListener("submit", event => {
+  if (event.target.id !== "compliance-form") return;
+  event.preventDefault();
+  saveComplianceForm(new FormData(event.target));
+});
+
 dialogForm.addEventListener("submit", event => {
   event.preventDefault();
   const formType = dialogForm.dataset.formType;
   const recordId = dialogForm.dataset.recordId;
   const formData = new FormData(dialogForm);
-  if (formType === "compliance-profile") {
-    const profile = saveComplianceProfile({
-      centreName: formData.get("centreName"),
-      contactEmail: formData.get("contactEmail"),
-      dpoEmail: formData.get("dpoEmail"),
-      authority: formData.get("authority"),
-      centreIsController: formData.get("centreIsController") === "on",
-      toolAuthorised: formData.get("toolAuthorised") === "on",
-      purposeLimitation: formData.get("purposeLimitation") === "on",
-      supportDataAuthorised: formData.get("supportDataAuthorised") === "on",
-      euRegionConfirmed: formData.get("euRegionConfirmed") === "on",
-      art28Acknowledged: formData.get("art28Acknowledged") === "on",
-      dpiaAcknowledged: formData.get("dpiaAcknowledged") === "on"
-    });
-    const error = pupilProfileError(profile);
-    recordAudit(localStorage, { action: "compliance-profile", detail: { purpose: profile.authority || "unset" } });
-    if (error) {
-      showToast(error, true);
-      return;
-    }
-    dialog.close();
-    render();
-    showToast("Fitxa de protecció de dades desada en aquest navegador.");
-    return;
-  }
   if (formType === "export-authorization") {
     if (formData.get("schoolCopy") !== "on") {
       showToast("Cal confirmar que el fitxer es queda al centre.", true);

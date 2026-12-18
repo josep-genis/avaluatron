@@ -4,7 +4,7 @@ const labels = {
   overview: "Resum", students: "Alumnes", groups: "Grups classe",
   subjects: "Assignatures", activities: "Activitats i proves",
   "daily-followup": "Seguiment diari", competencies: "Competències",
-  "teacher-profile": "Perfil docent"
+  administration: "Administració", "teacher-profile": "Perfil docent"
 };
 const selectionDefaults = {
   selectedActivityId: null, selectedOfferingId: null, selectedStudentId: null,
