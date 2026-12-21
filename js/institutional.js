@@ -1,9 +1,9 @@
 /**
- * Institutional Layer for Avaluatron
- * Manages multi-institution support with role-based access control
+ * Institutional data access. The running app does not use it: personal
+ * workspaces stay in js/cloud.js. The server script is supabase/institutional-schema.sql.
  */
 
-const INSTITUTIONAL_DISABLED = "La capa institucional està desactivada. Les taules compartides no tenen polítiques d'accés al schema i no es poden usar per a dades d'alumnat.";
+const INSTITUTIONAL_DISABLED = "La capa institucional està desactivada. El client no llegeix ni escriu les taules del centre.";
 
 export class InstitutionalManager {
   constructor(supabaseClient) {

@@ -112,8 +112,84 @@ export function getStudentEnrollment(student, academicYearId) {
       : null);
 }
 
+function personName(value) {
+  return String(value || "").trim().toLocaleLowerCase("ca");
+}
+
+function sameTeacher(accountId, profileName, dutyAccountId, dutyName) {
+  if (accountId && dutyAccountId && accountId === dutyAccountId) return true;
+  const left = personName(profileName);
+  const right = personName(dutyName);
+  return Boolean(left && right && left === right);
+}
+
+function teacherDuties(data, accountId) {
+  const profileName = data.teacherProfile?.name || "";
+  const teaches = (data.subjectTeachers || []).filter(item =>
+    sameTeacher(accountId, profileName, item.teacherAccountId, item.teacherName)
+  );
+  const tutors = (data.classTutors || []).filter(item =>
+    sameTeacher(accountId, profileName, item.tutorAccountId, item.tutorName)
+  );
+  return { teaches, tutors, restricted: teaches.length > 0 || tutors.length > 0 };
+}
+
+export function hasLimitedAccess(data, accountId) {
+  return teacherDuties(data, accountId).restricted;
+}
+
+export function canSeeStudent(data, studentId, accountId) {
+  const access = teacherDuties(data, accountId);
+  if (!access.restricted) return true;
+  const student = data.students.find(item => item.id === studentId);
+  if (!student) return false;
+  for (const duty of access.tutors) {
+    const group = data.classGroups.find(item => item.id === duty.classGroupId);
+    if (group && getStudentEnrollment(student, group.academicYearId)?.classGroupId === group.id) return true;
+  }
+  for (const duty of access.teaches) {
+    const offers = data.teachingOffers.filter(offer =>
+      offer.subjectId === duty.subjectId &&
+      (!duty.offeringId || offer.id === duty.offeringId) &&
+      [...(offer.classGroupIds || []), ...(offer.additionalGroupIds || [])].includes(duty.classGroupId)
+    );
+    for (const offer of offers) {
+      const enrollment = getStudentEnrollment(student, offer.academicYearId);
+      if (!enrollment) continue;
+      if (enrollment.classGroupId === duty.classGroupId ||
+        (enrollment.additionalGroupIds || []).includes(duty.classGroupId)) return true;
+    }
+  }
+  return false;
+}
+
+export function canSeeSubject(data, subjectId, accountId) {
+  const access = teacherDuties(data, accountId);
+  if (!access.restricted) return true;
+  if (access.teaches.some(item => item.subjectId === subjectId)) return true;
+  const tutorGroups = new Set(access.tutors.map(item => item.classGroupId));
+  return data.teachingOffers.some(offer =>
+    offer.subjectId === subjectId && offer.classGroupIds.some(id => tutorGroups.has(id))
+  );
+}
+
+export function canSeeClassGroup(data, classGroupId, accountId) {
+  const access = teacherDuties(data, accountId);
+  if (!access.restricted) return true;
+  return access.tutors.some(item => item.classGroupId === classGroupId) ||
+    access.teaches.some(item => item.classGroupId === classGroupId);
+}
+
+export function canEditSubjectRecords(data, subjectId, accountId) {
+  const access = teacherDuties(data, accountId);
+  if (!access.restricted) return true;
+  return access.teaches.some(item => item.subjectId === subjectId);
+}
+
 export function canTeacherEditSubjectRubric(data, subjectId, accountId) {
   if (!subjectId) return false;
+  const access = teacherDuties(data, accountId);
+  if (access.restricted) return access.teaches.some(item => item.subjectId === subjectId);
   const subject = data.subjects.find(item => item.id === subjectId);
   if (!subject) return false;
   if (!accountId) return true;
@@ -296,6 +372,7 @@ export function validateData(value, makeId) {
   value.additionalGroups ??= [];
   value.subjects ??= [];
   value.subjectTeachers ??= [];
+  value.classTutors ??= [];
   value.dailyAssessments ??= [];
   value.subjectExemptions ??= [];
   value.activityExemptions ??= [];
@@ -305,6 +382,7 @@ export function validateData(value, makeId) {
   if (!Array.isArray(value.additionalGroups)) throw new Error("la llista de grups addicionals no és vàlida.");
   if (!Array.isArray(value.subjects)) throw new Error("la llista d'assignatures no és vàlida.");
   if (!Array.isArray(value.subjectTeachers)) throw new Error("la llista de professors per assignatura no és vàlida.");
+  if (!Array.isArray(value.classTutors)) throw new Error("la llista de tutors de grup no és vàlida.");
   if (!Array.isArray(value.dailyAssessments)) throw new Error("la llista de seguiments diaris no és vàlida.");
   if (!Array.isArray(value.subjectExemptions)) throw new Error("la llista d'exempcions d'assignatura no és vàlida.");
   if (!Array.isArray(value.activityExemptions)) throw new Error("la llista d'exempcions d'activitat no és vàlida.");
@@ -475,6 +553,21 @@ export function validateData(value, makeId) {
   }
   const studentIds = new Set(value.students.map(student => student.id));
   const classGroupIds = new Set(value.classGroups.map(classGroup => classGroup.id));
+  const tutorGroups = new Set();
+  for (const tutor of value.classTutors) {
+    const tutorName = typeof tutor?.tutorName === "string" ? tutor.tutorName.trim() : "";
+    const tutorAccountId = tutor?.tutorAccountId == null || tutor.tutorAccountId === ""
+      ? null
+      : String(tutor.tutorAccountId);
+    if (!tutor || typeof tutor.classGroupId !== "string" || !classGroupIds.has(tutor.classGroupId) ||
+      !tutorName || tutorName.length > 120 || tutorAccountId && tutorAccountId.length > 80 ||
+      tutorGroups.has(tutor.classGroupId)) {
+      throw new Error("hi ha un tutor de grup invàlid o duplicat.");
+    }
+    tutor.tutorName = tutorName;
+    tutor.tutorAccountId = tutorAccountId;
+    tutorGroups.add(tutor.classGroupId);
+  }
   const subgroupIds = new Set(value.classGroups.flatMap(classGroup => classGroup.subgroups.map(subgroup => subgroup.id)));
   const additionalGroupIds = new Set(value.additionalGroups.map(group => group.id));
   const academicYearIds = new Set(value.academicYears.map(year => year.id));

@@ -2,6 +2,7 @@ import {
   clone, DAILY_FOLLOWUP_CRITERIA, getActivityOffers, getLevelOffers,
   getOfferingStudents, getSequenceActivities, getSequenceItems, getStudentEnrollment,
   STUDENT_ADAPTATIONS, validateData as validateStoredData, canTeacherEditSubjectRubric, canTeacherGradeEvidence,
+  canSeeStudent, canEditSubjectRecords,
   normalizeTrimester, getSequenceTotalHours, getSubjectDurationLabel, isValidSubjectSequenceHours
 } from "./js/data.js";
 import { data, state, setData } from "./js/state.js";
@@ -34,6 +35,9 @@ import {
   loadComplianceProfile, pupilProfileError, recordAudit, saveComplianceProfile
 } from "./js/compliance.js";
 import { enableReordering } from "./js/reorder.js";
+import {
+  defaultInstitutionAccess, institutionAccessFromChecks, saveInstitutionAccess
+} from "./js/institution-access.js";
 import {
   exportActivityTable, exportActivityGroupsTable, exportActivityRubricTable,
   openActivityRubricReport
@@ -280,6 +284,7 @@ function openClassGroupDialog(classGroupId = null) {
     <div class="field full"><label for="class-group-name">Nom del grup classe</label><input id="class-group-name" name="name" required maxlength="60" placeholder="Ex.: 4t A" value="${escapeHtml(classGroup?.name || "")}"></div>
     <div class="field full"><label for="class-group-year">Curs acadèmic</label><select id="class-group-year" name="academicYearId" required>${yearOptions}</select></div>
     <div class="field full"><label for="class-group-subgroups">Desdoblaments (opcional)</label><textarea id="class-group-subgroups" name="subgroups" maxlength="500" placeholder="Grup A&#10;Grup B">${escapeHtml(classGroup?.subgroups.map(subgroup => subgroup.name).join("\n") || "")}</textarea></div>
+    <div class="field full"><label for="class-group-tutor">Tutor del grup (opcional)</label><input id="class-group-tutor" name="tutorName" maxlength="120" placeholder="Nom del tutor" value="${escapeHtml((data.classTutors || []).find(item => item.classGroupId === classGroup?.id)?.tutorName || "")}"><span class="field-hint">El tutor consulta totes les qualificacions d'aquest grup i no pot editar rúbriques ni qualificacions. Si el nom coincideix amb el perfil docent d'aquesta sessió, l'accés queda limitat a aquest rol.</span></div>
   </div>`, editing ? "Desa els canvis" : "Desa el grup");
   dialogForm.dataset.formType = editing ? "edit-class-group" : "class-group";
   dialogForm.dataset.recordId = classGroup?.id || "";
@@ -408,6 +413,7 @@ function deleteClassGroup(classGroupId) {
   if (!globalThis.confirm(`Vols eliminar «${classGroup.name}»? ${assignedCount ? `${assignedCount} alumnes quedaran sense grup classe.` : ""}`)) return;
   const previousData = clone(data);
   data.classGroups = data.classGroups.filter(item => item.id !== classGroupId);
+  data.classTutors = (data.classTutors || []).filter(item => item.classGroupId !== classGroupId);
   for (const student of data.students) {
     for (const enrollment of student.enrollments || []) {
       if (enrollment.classGroupId === classGroupId) {
@@ -634,7 +640,7 @@ function teachingOfferGroupFields(academicYearId, classGroupIds = [], additional
   </fieldset>
   <fieldset class="teaching-offer-groups" id="teaching-offer-teachers-section">
     <legend>Professors per grup (opcional)</legend>
-    <p class="field-hint">Indica el professor responsable de cada grup. Només aquests noms podran qualificar evidències dins aquesta oferta vigent. Els grups addicionals també es poden configurar aquí.</p>
+    <p class="field-hint">El docent d'un grup pot editar la rúbrica i les qualificacions de l'alumnat d'aquesta assignatura en aquest grup, i no veu la resta d'alumnes. Si el nom coincideix amb el perfil docent d'aquesta sessió, l'accés queda limitat a aquest rol.</p>
     ${allGroupIds.map(groupId => {
       const group = data.classGroups.find(g => g.id === groupId) || data.additionalGroups.find(g => g.id === groupId);
       const teacher = data.subjectTeachers?.find(t => t.subjectId === state.selectedSubjectId && t.classGroupId === groupId);
@@ -672,7 +678,7 @@ function openTeachingOfferDialog(offerId = null) {
       const teachersSection = dialogContent.querySelector('#teaching-offer-teachers-section');
       if (teachersSection) {
         teachersSection.innerHTML = `<legend>Professors per grup (opcional)</legend>
-    <p class="field-hint">Indica el professor responsable de cada grup. Només aquests noms podran qualificar evidències dins aquesta oferta vigent. Els grups addicionals també es poden configurar aquí.</p>
+    <p class="field-hint">El docent d'un grup pot editar la rúbrica i les qualificacions de l'alumnat d'aquesta assignatura en aquest grup, i no veu la resta d'alumnes. Si el nom coincideix amb el perfil docent d'aquesta sessió, l'accés queda limitat a aquest rol.</p>
     ${[...selectedClassGroups, ...selectedAdditionalGroups].map(groupId => {
       const group = data.classGroups.find(g => g.id === groupId) || data.additionalGroups.find(g => g.id === groupId);
       const teacher = data.subjectTeachers?.find(t => t.subjectId === state.selectedSubjectId && t.classGroupId === groupId);
@@ -1222,6 +1228,12 @@ document.addEventListener("click", event => {
     if (action === "edit-level") openLevelDialog(state.selectedLevelId);
     if (action === "add-learning-situation") openLearningSituationDialog();
     if (action === "edit-teacher-profile") openTeacherProfileDialog();
+    if (action === "restore-institution-access") {
+      if (!confirm("Vols restaurar els permisos inicials de cada rol?")) return;
+      saveInstitutionAccess(defaultInstitutionAccess());
+      render();
+      showToast("Permisos inicials restaurats en aquest navegador.");
+    }
   }
   const navigateButton = event.target.closest("[data-navigate]");
   if (navigateButton) setView(navigateButton.dataset.navigate);
@@ -1808,7 +1820,28 @@ dialogContent.addEventListener("change", event => {
   }
 });
 
+content.addEventListener("change", event => {
+  const input = event.target.closest("#institution-access-form input[type='checkbox']");
+  if (!input || input.disabled) return;
+  const read = content.querySelector(`#institution-access-form input[data-role="${input.dataset.role}"][data-resource="${input.dataset.resource}"][data-access="read"]`);
+  const write = content.querySelector(`#institution-access-form input[data-role="${input.dataset.role}"][data-resource="${input.dataset.resource}"][data-access="write"]`);
+  if (input.dataset.access === "write" && write.checked) read.checked = true;
+  if (input.dataset.access === "read" && !read.checked) write.checked = false;
+});
+
 content.addEventListener("submit", event => {
+  if (event.target.id === "institution-access-form") {
+    event.preventDefault();
+    const checks = [...event.target.querySelectorAll("input[type='checkbox']:checked")].map(input => ({
+      roleId: input.dataset.role,
+      resourceId: input.dataset.resource,
+      level: input.dataset.access
+    }));
+    saveInstitutionAccess(institutionAccessFromChecks(checks));
+    render();
+    showToast("Permisos del centre desats en aquest navegador.");
+    return;
+  }
   if (event.target.id !== "compliance-form") return;
   event.preventDefault();
   saveComplianceForm(new FormData(event.target));
@@ -2044,6 +2077,15 @@ dialogForm.addEventListener("submit", event => {
       return { id: existing?.id || makeId("sg"), name: subgroupName };
     });
     const classGroupId = classGroup?.id || makeId("gc");
+    const tutorName = String(formData.get("tutorName") || "").trim();
+    const existingTutor = (data.classTutors || []).find(item => item.classGroupId === classGroupId);
+    const sameTutor = existingTutor?.tutorName.trim().toLocaleLowerCase("ca") === tutorName.toLocaleLowerCase("ca");
+    const isCurrentTutor = tutorName.toLocaleLowerCase("ca") === data.teacherProfile?.name?.trim().toLocaleLowerCase("ca");
+    const tutorAccountId = sameTutor
+      ? existingTutor.tutorAccountId || (isCurrentTutor ? cloud?.getAccountId?.() || null : null)
+      : (isCurrentTutor ? cloud?.getAccountId?.() || null : null);
+    data.classTutors = (data.classTutors || []).filter(item => item.classGroupId !== classGroupId);
+    if (tutorName) data.classTutors.push({ classGroupId, tutorName, tutorAccountId });
     if (classGroup) {
       Object.assign(classGroup, { name, subgroups, academicYearId });
       const subgroupIds = new Set(subgroups.map(subgroup => subgroup.id));
@@ -2691,6 +2733,11 @@ content.addEventListener("change", event => {
   const dailyAbsent = event.target.closest("[data-daily-absent]");
   if (dailySelect || dailyNote || dailyAbsent) {
     const studentId = (dailySelect || dailyNote || dailyAbsent).dataset.studentId;
+    if (!canSeeStudent(data, studentId, cloud?.getAccountId?.()) || !canEditSubjectRecords(data, state.dailySelectedSubjectId, cloud?.getAccountId?.())) {
+      showToast("No pots modificar el seguiment d'aquest alumne.", true);
+      render();
+      return;
+    }
     if (isStudentExemptFromSubject(data, studentId, state.dailySelectedSubjectId)) {
       showToast("Aquest alumne està exempt de l'assignatura.", true);
       render();

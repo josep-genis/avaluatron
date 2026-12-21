@@ -4,7 +4,9 @@ const labels = {
   overview: "Resum", students: "Alumnes", groups: "Grups classe",
   subjects: "Assignatures", activities: "Activitats i proves",
   "daily-followup": "Seguiment diari", competencies: "Competències",
-  administration: "Administració", "teacher-profile": "Perfil docent"
+  administration: "Administració", institution: "Centre",
+  "institution-members": "Membres", "institution-invitations": "Invitacions",
+  "institution-permissions": "Permisos", "teacher-profile": "Perfil docent"
 };
 const selectionDefaults = {
   selectedActivityId: null, selectedOfferingId: null, selectedStudentId: null,
@@ -90,6 +92,9 @@ function getCrumbs(route) {
     if (route.activityReportReturnView === "students") addStudents();
     else addActivity();
     add(`Informe · ${route.activityReportReturnView === "students" ? activity?.title || "Activitat" : student ? `${student.firstName} ${student.lastName}`.trim() : "Alumne"}`, route);
+  } else if (route.currentView.startsWith("institution")) {
+    add(labels.institution, topLevel("institution", route));
+    if (route.currentView !== "institution") add(labels[route.currentView], route);
   } else {
     add(labels[route.currentView] || labels.overview, topLevel(route.currentView, route));
     if (route.currentView === "competencies" && competency) add(competency.name, route);
@@ -101,7 +106,8 @@ function updateNavigation() {
   const route = snapshot();
   const activeView = route.currentView === "activity-report"
     ? route.activityReportReturnView || "activities"
-    : route.currentView === "activity-rubric" ? "activities" : route.currentView;
+    : route.currentView === "activity-rubric" ? "activities"
+    : route.currentView.startsWith("institution") ? "institution" : route.currentView;
   document.querySelectorAll(".nav-link").forEach(button => button.classList.toggle("active", button.dataset.view === activeView));
   document.querySelector("#teacher-profile-button").classList.toggle("active", activeView === "teacher-profile");
   const crumbs = getCrumbs(route);

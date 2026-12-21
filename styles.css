@@ -1007,3 +1007,20 @@ h1 { margin-bottom: 7px; font: 700 34px var(--sans-font); letter-spacing: -.8px;
 .swipe-help { margin: 0; color: var(--text-2); font-size: 16px; text-align: center; }
 .swipe-done { display: grid; gap: 10px; text-align: center; }
 @media (max-width: 480px) { .swipe-hint small { display: none; } .swipe-card { width: 70%; } }
+
+button.centre-nav-card { display: grid; width: 100%; gap: 8px; font: inherit; color: inherit; text-align: left; cursor: pointer; }
+button.centre-nav-card p { margin: 0; color: var(--muted); font-size: 12px; line-height: 1.5; }
+button.centre-nav-card:hover { border-color: var(--line-strong); }
+button.centre-nav-card:focus-visible { outline: 2px solid var(--accent-ring); outline-offset: 3px; }
+.permission-table-wrap { overflow-x: auto; }
+.permission-table { width: 100%; border-collapse: collapse; }
+.permission-table th, .permission-table td { padding: 11px 9px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: middle; }
+.permission-table th { color: var(--muted); font-size: 12px; font-weight: 600; }
+.permission-table tbody th { color: var(--ink); font-weight: 600; }
+.permission-table tbody th span { display: block; margin-top: 3px; color: var(--muted); font-size: 12px; font-weight: 500; }
+.permission-table tbody tr:nth-child(even) { background: var(--surface-soft); }
+.permission-checks { display: flex; flex-wrap: wrap; gap: 8px 14px; }
+.permission-check { display: inline-flex; align-items: center; gap: 6px; color: var(--text-2); font-size: 12px; font-weight: 600; }
+.permission-check input { width: 16px; height: 16px; accent-color: var(--accent); }
+.permission-check input:focus-visible { outline: 2px solid var(--accent-ring); outline-offset: 2px; }
+.permission-check:has(input:disabled) { color: var(--muted); }
