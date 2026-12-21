@@ -22,6 +22,11 @@ const FIXED_WRITE = {
   school_admin: ["members", "invitations", "workspace", "pupil-sync"]
 };
 
+// A class tutor can consult grades. The checkbox cannot grant editing.
+const FIXED_READ_ONLY = {
+  teacher: ["group-grades"]
+};
+
 const DEFAULT_ACCESS = {
   members: { teacher: "none", student: "none", parent: "none" },
   invitations: { teacher: "none", student: "none", parent: "none" },
@@ -51,6 +56,10 @@ export function isFixedInstitutionAccess(roleId, resourceId) {
   return (FIXED_WRITE[roleId] || []).includes(resourceId);
 }
 
+export function isReadOnlyInstitutionAccess(roleId, resourceId) {
+  return (FIXED_READ_ONLY[roleId] || []).includes(resourceId);
+}
+
 function normalizeLevel(value) {
   return value === "write" || value === "read" ? value : "none";
 }
@@ -60,9 +69,12 @@ export function applyFixedInstitutionAccess(access) {
   for (const resource of INSTITUTION_RESOURCES) {
     next[resource.id] = blankAccess();
     for (const role of INSTITUTION_ROLES) {
-      next[resource.id][role.id] = isFixedInstitutionAccess(role.id, resource.id)
+      const level = isFixedInstitutionAccess(role.id, resource.id)
         ? "write"
         : normalizeLevel(access?.[resource.id]?.[role.id]);
+      next[resource.id][role.id] = isReadOnlyInstitutionAccess(role.id, resource.id) && level === "write"
+        ? "read"
+        : level;
     }
   }
   return next;

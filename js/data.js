@@ -1,5 +1,6 @@
 import { DEFAULT_APPEARANCE, isValidAppearance } from "./themes.js";
 import { supportDataAuthorised } from "./compliance.js";
+import { institutionAccessLevel, loadInstitutionAccess } from "./institution-access.js";
 import { EDUCATIONAL_LEVEL_NAMES } from "./education.js";
 import { mergeCompetencyBank, migrateLegacyTransversalCompetencies } from "./competency-bank.js";
 import {
@@ -134,6 +135,10 @@ function teacherDuties(data, accountId) {
   return { teaches, tutors, restricted: teaches.length > 0 || tutors.length > 0 };
 }
 
+function teacherResourceLevel(resourceId) {
+  return institutionAccessLevel(loadInstitutionAccess(), "teacher", resourceId);
+}
+
 export function hasLimitedAccess(data, accountId) {
   return teacherDuties(data, accountId).restricted;
 }
@@ -143,11 +148,15 @@ export function canSeeStudent(data, studentId, accountId) {
   if (!access.restricted) return true;
   const student = data.students.find(item => item.id === studentId);
   if (!student) return false;
+  const seeGroups = teacherResourceLevel("group-grades") !== "none";
+  const seeSubjects = teacherResourceLevel("subject-grades") !== "none";
   for (const duty of access.tutors) {
+    if (!seeGroups) break;
     const group = data.classGroups.find(item => item.id === duty.classGroupId);
     if (group && getStudentEnrollment(student, group.academicYearId)?.classGroupId === group.id) return true;
   }
   for (const duty of access.teaches) {
+    if (!seeSubjects) break;
     const offers = data.teachingOffers.filter(offer =>
       offer.subjectId === duty.subjectId &&
       (!duty.offeringId || offer.id === duty.offeringId) &&
@@ -166,7 +175,9 @@ export function canSeeStudent(data, studentId, accountId) {
 export function canSeeSubject(data, subjectId, accountId) {
   const access = teacherDuties(data, accountId);
   if (!access.restricted) return true;
-  if (access.teaches.some(item => item.subjectId === subjectId)) return true;
+  if (teacherResourceLevel("subject-grades") !== "none" &&
+    access.teaches.some(item => item.subjectId === subjectId)) return true;
+  if (teacherResourceLevel("group-grades") === "none") return false;
   const tutorGroups = new Set(access.tutors.map(item => item.classGroupId));
   return data.teachingOffers.some(offer =>
     offer.subjectId === subjectId && offer.classGroupIds.some(id => tutorGroups.has(id))
@@ -176,20 +187,27 @@ export function canSeeSubject(data, subjectId, accountId) {
 export function canSeeClassGroup(data, classGroupId, accountId) {
   const access = teacherDuties(data, accountId);
   if (!access.restricted) return true;
-  return access.tutors.some(item => item.classGroupId === classGroupId) ||
+  const tutors = teacherResourceLevel("group-grades") !== "none" &&
+    access.tutors.some(item => item.classGroupId === classGroupId);
+  const teaches = teacherResourceLevel("subject-grades") !== "none" &&
     access.teaches.some(item => item.classGroupId === classGroupId);
+  return tutors || teaches;
 }
 
 export function canEditSubjectRecords(data, subjectId, accountId) {
   const access = teacherDuties(data, accountId);
   if (!access.restricted) return true;
-  return access.teaches.some(item => item.subjectId === subjectId);
+  return teacherResourceLevel("subject-grades") === "write" &&
+    access.teaches.some(item => item.subjectId === subjectId);
 }
 
 export function canTeacherEditSubjectRubric(data, subjectId, accountId) {
   if (!subjectId) return false;
   const access = teacherDuties(data, accountId);
-  if (access.restricted) return access.teaches.some(item => item.subjectId === subjectId);
+  if (access.restricted) {
+    return teacherResourceLevel("subject-grades") === "write" &&
+      access.teaches.some(item => item.subjectId === subjectId);
+  }
   const subject = data.subjects.find(item => item.id === subjectId);
   if (!subject) return false;
   if (!accountId) return true;
@@ -209,6 +227,7 @@ export function canTeacherGradeEvidence(data, subjectId, offeringId, classGroupI
     item.academicYearId === data.currentAcademicYearId
   );
   if (!offering) return false;
+  if (teacherDuties(data, accountId).restricted && teacherResourceLevel("subject-grades") !== "write") return false;
 
   const studentGroupIds = new Set([
     ...(classGroupId ? [classGroupId] : []),

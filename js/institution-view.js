@@ -1,6 +1,6 @@
 import { escapeHtml, icon } from "./formatting.js";
 import {
-  INSTITUTION_RESOURCES, INSTITUTION_ROLES, isFixedInstitutionAccess, loadInstitutionAccess
+  INSTITUTION_RESOURCES, INSTITUTION_ROLES, isFixedInstitutionAccess, isReadOnlyInstitutionAccess, loadInstitutionAccess
 } from "./institution-access.js";
 
 function heading(eyebrow, title, subtitle, action = "") {
@@ -57,12 +57,17 @@ function invitationsMarkup() {
 function permissionCell(access, roleId, resourceId) {
   const level = access[resourceId][roleId];
   const fixed = isFixedInstitutionAccess(roleId, resourceId);
+  const readOnly = isReadOnlyInstitutionAccess(roleId, resourceId);
   const role = INSTITUTION_ROLES.find(item => item.id === roleId).name;
   const resource = INSTITUTION_RESOURCES.find(item => item.id === resourceId).name;
   const box = (kind, label, checked) => {
-    const locked = fixed ? " disabled" : "";
-    const note = fixed ? " L'administració del centre ha de conservar aquest accés." : "";
-    return `<label class="permission-check"><input type="checkbox" data-role="${roleId}" data-resource="${resourceId}" data-access="${kind}"${checked ? " checked" : ""}${locked} aria-label="${label}, ${role}, ${resource}.${note}"> ${label}</label>`;
+    const locked = fixed || (readOnly && kind === "write") ? " disabled" : "";
+    const note = fixed
+      ? " L'administració del centre ha de conservar aquest accés."
+      : readOnly && kind === "write"
+        ? " El tutor del grup només pot consultar les qualificacions."
+        : "";
+    return `<label class="check-inline permission-check"><input type="checkbox" data-role="${roleId}" data-resource="${resourceId}" data-access="${kind}"${checked ? " checked" : ""}${locked} aria-label="${label}, ${role}, ${resource}.${note}"> ${label}</label>`;
   };
   return `<div class="permission-checks">${box("read", "Lectura", level === "read" || level === "write")}${box("write", "Escriptura", level === "write")}</div>`;
 }
@@ -73,7 +78,7 @@ function permissionsMarkup() {
   const body = INSTITUTION_RESOURCES.map(resource => `<tr><th scope="row">${escapeHtml(resource.name)}<span>${escapeHtml(resource.detail)}</span></th>${
     INSTITUTION_ROLES.map(role => `<td>${permissionCell(access, role.id, resource.id)}</td>`).join("")
   }</tr>`).join("");
-  return `${heading("CENTRE", "Permisos", "Marca la lectura i l'escriptura de cada rol. L'escriptura inclou la lectura. L'administració conserva els accessos que el servidor no permet treure.")}
+  return `${heading("CENTRE", "Permisos", "Marca la lectura i l'escriptura de cada rol. L'escriptura inclou la lectura. El docent d'una assignatura edita la rúbrica i les notes del seu alumnat. El tutor del grup només les consulta.")}
     <form id="institution-access-form" class="panel">
       <div class="permission-table-wrap"><table class="permission-table"><thead><tr><th scope="col">Què</th>${head}</tr></thead><tbody>${body}</tbody></table></div>
       <p class="field-hint">Els permisos es desen en aquest navegador. El servidor del centre continua exigint un administrador per als membres, les invitacions, l'espai compartit i la sincronització d'alumnat.</p>

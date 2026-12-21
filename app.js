@@ -250,7 +250,7 @@ function studentAdaptationFields(selectedAdaptations) {
     if (!selected.size) {
       return `<p class="field-hint">Les adaptacions curriculars i metodològiques estan desactivades. El centre les pot autoritzar des de Protecció de dades, només per al professorat que intervé amb l'alumne.</p>`;
     }
-    return `<fieldset class="field full"><legend>Etiquetes d'adaptació ja desades</legend><p>${[...selected].map(key => escapeHtml(STUDENT_ADAPTATIONS[key] || key)).join(", ")}</p><label class="checkbox-label"><input type="checkbox" name="clearAdaptations"> Elimina aquestes etiquetes d'aquest alumne</label></fieldset>`;
+    return `<fieldset class="field full"><legend>Etiquetes d'adaptació ja desades</legend><p>${[...selected].map(key => escapeHtml(STUDENT_ADAPTATIONS[key] || key)).join(", ")}</p><label class="check-inline"><input type="checkbox" name="clearAdaptations"> Elimina aquestes etiquetes d'aquest alumne</label></fieldset>`;
   }
   return `<fieldset class="field full student-adaptation-options"><legend>Etiquetes d'adaptació</legend><div>${Object.entries(STUDENT_ADAPTATIONS).map(([key, label]) =>
     `<label class="student-adaptation-toggle"><input type="checkbox" role="switch" name="adaptations" value="${key}" ${selected.has(key) ? "checked" : ""}><span class="student-adaptation-switch" aria-hidden="true"></span><span>${label}</span></label>`
@@ -293,7 +293,7 @@ function openClassGroupDialog(classGroupId = null) {
 function openAcademicYearDialog() {
   openDialog("Afegeix un curs acadèmic", "Crea un curs per organitzar grups, matrícules i ofertes docents independents.", `<div class="form-grid">
     <div class="field full"><label for="academic-year-name">Nom del curs acadèmic</label><input id="academic-year-name" name="name" required maxlength="20" placeholder="Ex.: 2027-28"></div>
-    <div class="field full"><label class="checkbox-label"><input type="checkbox" name="isCurrent" checked> Fes-lo vigent</label><span class="field-hint">En canviar el curs vigent, els anteriors queden consultables però deixen de generar alumnat a avaluar.</span></div>
+    <div class="field full"><label class="check-inline"><input type="checkbox" name="isCurrent" checked> Fes-lo vigent</label><span class="field-hint">En canviar el curs vigent, els anteriors queden consultables però deixen de generar alumnat a avaluar.</span></div>
   </div>`, "Crea curs");
   dialogForm.dataset.formType = "academic-year";
   dialogForm.dataset.recordId = "";
@@ -633,10 +633,10 @@ function teachingOfferGroupFields(academicYearId, classGroupIds = [], additional
   const classGroups = data.classGroups.filter(group => group.academicYearId === academicYearId);
   const allGroupIds = [...classGroupIds, ...additionalGroupIds];
   return `<fieldset class="teaching-offer-groups"><legend>Grups classe del curs</legend>
-    ${classGroups.length ? classGroups.map(group => `<label class="offer-group-option"><input type="checkbox" name="offerClassGroupIds" value="${escapeHtml(group.id)}" ${selectedClassGroups.has(group.id) ? "checked" : ""}><span>${escapeHtml(group.name)}</span></label>`).join("") : '<span class="field-hint">Ancora no hi ha grups classe en aquest curs.</span>'}
+    ${classGroups.length ? classGroups.map(group => `<label class="check-inline offer-group-option"><input type="checkbox" name="offerClassGroupIds" value="${escapeHtml(group.id)}" ${selectedClassGroups.has(group.id) ? "checked" : ""}><span>${escapeHtml(group.name)}</span></label>`).join("") : '<span class="field-hint">Ancora no hi ha grups classe en aquest curs.</span>'}
   </fieldset>
   <fieldset class="teaching-offer-groups"><legend>Grups addicionals (opcional)</legend>
-    ${data.additionalGroups.length ? data.additionalGroups.map(group => `<label class="offer-group-option"><input type="checkbox" name="offerAdditionalGroupIds" value="${escapeHtml(group.id)}" ${selectedAdditionalGroups.has(group.id) ? "checked" : ""}><span>${escapeHtml(group.name)}</span></label>`).join("") : '<span class="field-hint">No hi ha grups addicionals.</span>'}
+    ${data.additionalGroups.length ? data.additionalGroups.map(group => `<label class="check-inline offer-group-option"><input type="checkbox" name="offerAdditionalGroupIds" value="${escapeHtml(group.id)}" ${selectedAdditionalGroups.has(group.id) ? "checked" : ""}><span>${escapeHtml(group.name)}</span></label>`).join("") : '<span class="field-hint">No hi ha grups addicionals.</span>'}
   </fieldset>
   <fieldset class="teaching-offer-groups" id="teaching-offer-teachers-section">
     <legend>Professors per grup (opcional)</legend>
@@ -785,9 +785,9 @@ function openActivityGroupAssessmentDocumentDialog() {
     "Es crearà una fitxa imprimible per alumne de l'oferta seleccionada. Les valoracions seguiran l'escala de la rúbrica.",
     `<div class="form-grid">
       <div class="field full"><span class="section-caption">Tria els apartats que vols incloure:</span></div>
-      <div class="field full"><label class="checkbox-option"><input type="checkbox" name="includeSelfAssessment" checked> Autoavaluació de les evidències</label></div>
-      <div class="field full"><label class="checkbox-option"><input type="checkbox" name="includePeerAssessment" checked> Coavaluació de cada company o companya del seu agrupament</label></div>
-      <div class="field full"><label class="checkbox-option"><input type="checkbox" name="includeTeacherAssessment" checked> Avaluació de l'actuació docent</label></div>
+      <div class="field full"><label class="check-inline"><input type="checkbox" name="includeSelfAssessment" checked> Autoavaluació de les evidències</label></div>
+      <div class="field full"><label class="check-inline"><input type="checkbox" name="includePeerAssessment" checked> Coavaluació de cada company o companya del seu agrupament</label></div>
+      <div class="field full"><label class="check-inline"><input type="checkbox" name="includeTeacherAssessment" checked> Avaluació de l'actuació docent</label></div>
       <p class="section-caption full">Cada valoració inclou els nivells de la rúbrica i espai per a comentaris.</p>
     </div>`,
     "Genera PDF"
@@ -885,7 +885,7 @@ function openActivityDialog(activityId = null) {
     <div class="field full"><label for="activity-title">Nom de l'element</label><input id="activity-title" name="title" required maxlength="140" placeholder="Ex.: Projecte de sostenibilitat o prova del tema 1" value="${escapeHtml(activity?.title || "")}"></div>
     <div class="field"><label for="activity-type">Tipus d'element avaluable</label><select id="activity-type" name="type">${typeOptions.map(type => `<option ${selectedType === type ? "selected" : ""}>${escapeHtml(type)}</option>`).join("")}</select></div>
     <div class="field"><label for="activity-date">Data (opcional)</label><input id="activity-date" name="date" type="date" value="${escapeHtml(activity?.date || "")}"></div>
-    <div class="field full"><label class="checkbox-option"><input type="checkbox" name="isGroup" ${activity?.isGroup ? "checked" : ""}> Activitat en grup (permet crear agrupaments d'alumnes)</label></div>
+    <div class="field full"><label class="check-inline"><input type="checkbox" name="isGroup" ${activity?.isGroup ? "checked" : ""}> Activitat en grup (permet crear agrupaments d'alumnes)</label></div>
   </div>`, editing ? "Desa els canvis" : "Crea element");
   dialogForm.dataset.formType = editing ? "edit-activity" : "activity";
   dialogForm.dataset.recordId = activity?.id || "";
@@ -912,7 +912,7 @@ function authorizeExport(action, run) {
       <option value="teaching">Informe per a l'alumne o la família</option>
       <option value="inspection">Requeriment del centre o de la inspecció</option>
     </select></div>
-    <div class="field full"><label class="checkbox-label"><input type="checkbox" name="schoolCopy" required> El fitxer es conservarà al centre i no s'enviarà a un servei aliè.</label></div>
+    <div class="field full"><label class="check-inline"><input type="checkbox" name="schoolCopy" required> El fitxer es conservarà al centre i no s'enviarà a un servei aliè.</label></div>
   </div>`, "Exporta");
   dialogForm.dataset.formType = "export-authorization";
   dialogForm.dataset.recordId = action;
