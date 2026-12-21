@@ -4,9 +4,10 @@ const labels = {
   overview: "Resum", students: "Alumnes", groups: "Grups classe",
   subjects: "Assignatures", activities: "Activitats i proves",
   "daily-followup": "Seguiment diari", competencies: "Competències",
-  administration: "Administració", institution: "Centre",
+  institution: "Centre",
   "institution-members": "Membres", "institution-invitations": "Invitacions",
-  "institution-permissions": "Permisos", "teacher-profile": "Perfil docent"
+  "institution-permissions": "Permisos", "institution-privacy": "Privacitat",
+  "teacher-profile": "Perfil docent"
 };
 const selectionDefaults = {
   selectedActivityId: null, selectedOfferingId: null, selectedStudentId: null,
@@ -174,6 +175,7 @@ export function initializeNavigation(render, dialog, notify) {
   }
 
   const saved = history.state?.[historyKey];
+  if (saved?.currentView === "administration") saved.currentView = "institution-privacy";
   if (saved && (labels[saved.currentView] || ["activity-rubric", "activity-report"].includes(saved.currentView))) {
     restore(saved);
   } else {

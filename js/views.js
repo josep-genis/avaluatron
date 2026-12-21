@@ -1,5 +1,5 @@
 import { applyAppearance, PALETTES, MODES } from "./themes.js";
-import { loadComplianceProfile, pupilProfileError, supportDataAuthorised } from "./compliance.js";
+import { supportDataAuthorised } from "./compliance.js";
 import { data, state } from "./state.js";
 import { EDUCATIONAL_LEVELS } from "./education.js";
 import { isBankCompetency, withoutUnmodifiedBank } from "./competency-bank.js";
@@ -31,6 +31,7 @@ import {
   getEvaluationConfig, getEvaluationItems, getQuestionFormat, isQuestionBasedEvaluation
 } from "./assessment.js";
 import { institutionMarkup } from "./institution-view.js";
+import { devAccessEnabled } from "./dev-access.js";
 
 const content = document.querySelector("#app-content");
 let activityTableResizeObserver;
@@ -241,9 +242,18 @@ function setView(view) {
   state.activityReturnToSequence = false;
   const navView = view.startsWith("institution") ? "institution" : view;
   document.querySelectorAll(".nav-link").forEach(button => button.classList.toggle("active", button.dataset.view === navView));
-  const labels = { overview: "Resum", students: "Alumnes", groups: "Grups classe", subjects: "Assignatures", activities: "Activitats i proves", "daily-followup": "Seguiment diari", competencies: "Competències", administration: "Administració", institution: "Centre", "institution-members": "Membres", "institution-invitations": "Invitacions", "institution-permissions": "Permisos", "teacher-profile": "Perfil docent" };
+  const labels = { overview: "Resum", students: "Alumnes", groups: "Grups classe", subjects: "Assignatures", activities: "Activitats i proves", "daily-followup": "Seguiment diari", competencies: "Competències", institution: "Centre", "institution-members": "Membres", "institution-invitations": "Invitacions", "institution-permissions": "Permisos", "institution-privacy": "Privacitat", "teacher-profile": "Perfil docent" };
   document.querySelector("#current-section").textContent = labels[view] || "Resum";
   render();
+}
+
+function updateDevAccessButton() {
+  const button = document.querySelector("#dev-access-button");
+  if (!button) return;
+  const enabled = devAccessEnabled();
+  button.hidden = !enabled;
+  button.title = "Desactiva l'accés de desenvolupament";
+  button.setAttribute("aria-pressed", enabled ? "true" : "false");
 }
 
 function updateSidebarProfile() {
@@ -258,6 +268,7 @@ function updateSidebarProfile() {
 
 function render() {
   updateSidebarProfile();
+  updateDevAccessButton();
   if (state.currentView === "overview") renderOverview();
   if (state.currentView === "students") {
     if (!state.selectedStudentId) renderStudents();
@@ -276,37 +287,9 @@ function render() {
   if (state.currentView === "activity-report") renderActivityStudentReport();
   if (state.currentView === "daily-followup") renderDailyFollowup();
   if (state.currentView === "competencies") renderCompetencies();
-  if (state.currentView === "administration") renderAdministration();
   if (state.currentView.startsWith("institution")) content.innerHTML = institutionMarkup(state.currentView, data);
   if (state.currentView === "teacher-profile") renderTeacherProfile();
   setupCollapsibleSections();
-}
-
-function renderAdministration() {
-  const profile = loadComplianceProfile();
-  const missing = pupilProfileError(profile);
-  const check = (name, checked, text) => `<label class="check-inline"><input type="checkbox" name="${name}" ${checked ? "checked" : ""}> ${text}</label>`;
-  content.innerHTML = `${pageHeading("ADMINISTRACIÓ", "Protecció de dades", "El nom del centre d'aquesta fitxa és el que desbloqueja l'edició de l'alumnat. El centre del perfil docent no compta.")}
-    ${missing ? `<p class="field-hint">${escapeHtml(missing)}</p>` : `<p class="field-hint">La fitxa està completa per treballar en aquest dispositiu.</p>`}
-    <form id="compliance-form" class="panel"><div class="form-grid">
-      <div class="field full"><label for="compliance-centre">Centre responsable</label><input id="compliance-centre" name="centreName" required maxlength="160" value="${escapeHtml(profile.centreName)}"></div>
-      <div class="field"><label for="compliance-contact">Correu del responsable</label><input id="compliance-contact" name="contactEmail" type="email" required maxlength="160" value="${escapeHtml(profile.contactEmail)}"></div>
-      <div class="field"><label for="compliance-dpo">Delegat de protecció de dades (opcional)</label><input id="compliance-dpo" name="dpoEmail" type="email" maxlength="160" value="${escapeHtml(profile.dpoEmail)}"></div>
-      <div class="field full"><label for="compliance-authority">Autoritat de control</label><select id="compliance-authority" name="authority" required>
-        <option value="" ${profile.authority ? "" : "selected"}>Tria una autoritat</option>
-        <option value="apdcat" ${profile.authority === "apdcat" ? "selected" : ""}>APDCAT — centre públic de Catalunya</option>
-        <option value="aepd" ${profile.authority === "aepd" ? "selected" : ""}>AEPD — centre concertat o privat</option>
-      </select></div>
-      <div class="field full">${check("centreIsController", profile.centreIsController, "El centre és el responsable del tractament i aquesta eina no ho és.")}</div>
-      <div class="field full">${check("toolAuthorised", profile.toolAuthorised, "El centre ha autoritzat per escrit l'ús d'aquesta eina per a l'avaluació.")}</div>
-      <div class="field full">${check("purposeLimitation", profile.purposeLimitation, "Les observacions es limiten a la funció docent i no hi incorporo dades de salut, família o diagnòstics.")}</div>
-      <div class="field full">${check("supportDataAuthorised", profile.supportDataAuthorised, "El centre autoritza etiquetes d'adaptació, només visibles per al professorat que intervé.")}</div>
-      <div class="field full">${check("euRegionConfirmed", profile.euRegionConfirmed, "He comprovat que el projecte Supabase és a l'Espai Econòmic Europeu.")}</div>
-      <div class="field full">${check("art28Acknowledged", profile.art28Acknowledged, "El centre té un contracte de l'article 28 amb qui hostatja el núvol.")}</div>
-      <div class="field full">${check("dpiaAcknowledged", profile.dpiaAcknowledged, "El centre ha fet l'avaluació d'impacte d'aquest tractament.")}</div>
-      <p class="field-hint">Les tres darreres confirmacions són obligatòries abans de pujar alumnat al núvol. Consulta la <a href="privacitat.html" target="_blank" rel="noopener">política de privacitat</a>.</p>
-      <div class="form-actions"><span></span><button class="button button-primary" type="submit">${icon("check")} Desa la fitxa</button></div>
-    </div></form>`;
 }
 
 function renderTeacherProfile() {
@@ -391,6 +374,11 @@ function renderTeacherProfile() {
       <div class="panel-heading"><div><h2 class="section-title">Ritme d'activitat docent</h2><span class="section-caption">Activitats planificades i seguiments registrats, últims sis mesos</span></div></div>
       <div class="teacher-chart-legend"><span><i class="teacher-chart-legend-dot teacher-chart-activities"></i>Activitats</span><span><i class="teacher-chart-legend-dot teacher-chart-followups"></i>Seguiments</span></div>
       ${activityIds.size || dailyFollowups.length ? `<div class="teacher-activity-chart">${chart}</div>` : '<div class="teacher-chart-empty">Encara no hi ha activitat docent registrada aquest curs.</div>'}
+    </section>
+    <section class="panel">
+      <div class="panel-heading"><div><h2 class="section-title">Accés de desenvolupament</h2><span class="section-caption">Per provar totes les pantalles i edicions en aquest navegador</span></div></div>
+      <label class="check-inline" for="dev-access-toggle"><input id="dev-access-toggle" type="checkbox" ${devAccessEnabled() ? "checked" : ""}> Mostra totes les funcions i permet editar-ho tot</label>
+      <p class="field-hint">No canvia els permisos del centre ni permet pujar dades d'alumnat al núvol. També s'activa amb <code>?dev=1</code> i es tanca amb <code>?dev=0</code>.</p>
     </section>`;
 }
 

@@ -340,7 +340,7 @@ export function createCloud({ readLocal, applyData, validate, serialize, notify,
           connection = "offline";
           lastError = block;
           info = "";
-          notify(`${block} Completa Protecció de dades abans de pujar alumnat.`, true);
+          notify(`${block} Completa Privacitat, al menú Centre, abans de pujar alumnat.`, true);
           return;
         }
         const factorBlock = await secondFactorBlock(cache.payload);

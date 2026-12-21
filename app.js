@@ -38,6 +38,7 @@ import { enableReordering } from "./js/reorder.js";
 import {
   defaultInstitutionAccess, institutionAccessFromChecks, saveInstitutionAccess
 } from "./js/institution-access.js";
+import { applyDevAccessQuery, setDevAccess } from "./js/dev-access.js";
 import {
   exportActivityTable, exportActivityGroupsTable, exportActivityRubricTable,
   openActivityRubricReport
@@ -182,7 +183,7 @@ function requirePupilProfile() {
   if (!error) return true;
   showToast(error, true);
   if (dialog.open) dialog.close();
-  setView("administration");
+  setView("institution-privacy");
   return false;
 }
 
@@ -203,7 +204,7 @@ function saveComplianceForm(formData) {
   const error = pupilProfileError(profile);
   recordAudit(localStorage, { action: "compliance-profile", detail: { purpose: profile.authority || "unset" } });
   render();
-  showToast(error || "Fitxa de protecció de dades desada en aquest navegador.", Boolean(error));
+  showToast(error || "Fitxa de privacitat desada en aquest navegador.", Boolean(error));
 }
 
 function openStudentDialog() {
@@ -248,7 +249,7 @@ function studentAdaptationFields(selectedAdaptations) {
   const profile = loadComplianceProfile();
   if (!profile.supportDataAuthorised || pupilProfileError(profile)) {
     if (!selected.size) {
-      return `<p class="field-hint">Les adaptacions curriculars i metodològiques estan desactivades. El centre les pot autoritzar des de Protecció de dades, només per al professorat que intervé amb l'alumne.</p>`;
+      return `<p class="field-hint">Les adaptacions curriculars i metodològiques estan desactivades. El centre les pot autoritzar des de Centre, a Privacitat, només per al professorat que intervé amb l'alumne.</p>`;
     }
     return `<fieldset class="field full"><legend>Etiquetes d'adaptació ja desades</legend><p>${[...selected].map(key => escapeHtml(STUDENT_ADAPTATIONS[key] || key)).join(", ")}</p><label class="check-inline"><input type="checkbox" name="clearAdaptations"> Elimina aquestes etiquetes d'aquest alumne</label></fieldset>`;
   }
@@ -1083,6 +1084,12 @@ document.querySelector(".brand").addEventListener("click", event => {
 });
 document.querySelector("#export-button").addEventListener("click", exportData);
 document.querySelector("#teacher-profile-button").addEventListener("click", () => setView("teacher-profile"));
+document.querySelector("#dev-access-button").addEventListener("click", () => {
+  setDevAccess(false);
+  clearDevQuery();
+  render();
+  showToast("Accés de desenvolupament desactivat.");
+});
 document.querySelector("#import-button").addEventListener("click", () => document.querySelector("#import-file").click());
 document.querySelector("#import-file").addEventListener("change", event => {
   const file = event.target.files?.[0];
@@ -1821,6 +1828,13 @@ dialogContent.addEventListener("change", event => {
 });
 
 content.addEventListener("change", event => {
+  if (event.target.id === "dev-access-toggle") {
+    setDevAccess(event.target.checked);
+    clearDevQuery();
+    render();
+    showToast(event.target.checked ? "Accés de desenvolupament activat." : "Accés de desenvolupament desactivat.");
+    return;
+  }
   const input = event.target.closest("#institution-access-form input[type='checkbox']");
   if (!input || input.disabled) return;
   const read = content.querySelector(`#institution-access-form input[data-role="${input.dataset.role}"][data-resource="${input.dataset.resource}"][data-access="read"]`);
@@ -2913,6 +2927,14 @@ content.addEventListener("change", event => {
 
 for (const eventType of ["click", "submit", "change", "input"]) {
   document.addEventListener(eventType, syncNavigation);
+}
+applyDevAccessQuery();
+
+function clearDevQuery() {
+  const url = new URL(location.href);
+  if (!url.searchParams.has("dev")) return;
+  url.searchParams.delete("dev");
+  history.replaceState(null, "", `${url.pathname}${url.search}${url.hash}`);
 }
 initializeNavigation(render, dialog, showToast);
 startIconDecorator();

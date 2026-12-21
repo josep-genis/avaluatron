@@ -85,7 +85,7 @@ Per comprovar els càlculs de recuperació i millora, obre `http://localhost:800
 
 ## Dades i privacitat
 
-Per defecte, el prototip funciona només al navegador. Abans d'introduir alumnat cal completar **Protecció de dades** amb el centre responsable. Les adaptacions curriculars i metodològiques resten desactivades fins que el centre les autoritza. El núvol no accepta una còpia amb alumnat fins que la fitxa confirma la regió europea, el contracte de l'article 28 i l'avaluació d'impacte, i la sessió té el segon factor. Cada exportació amb alumnat demana una finalitat i queda registrada al navegador. Si el projecte ja existia, torna a executar `supabase/schema.sql` per crear el registre d'activitat i el límit de mida. Esborrar les dades del navegador pot eliminar dades locals o canvis pendents. L'expedient oficial continua al sistema del centre.
+Per defecte, el prototip funciona només al navegador. Abans d'introduir alumnat cal completar **Privacitat**, al menú Centre, amb el centre responsable. Les adaptacions curriculars i metodològiques resten desactivades fins que el centre les autoritza. El núvol no accepta una còpia amb alumnat fins que la fitxa confirma la regió europea, el contracte de l'article 28 i l'avaluació d'impacte, i la sessió té el segon factor. Cada exportació amb alumnat demana una finalitat i queda registrada al navegador. Si el projecte ja existia, torna a executar `supabase/schema.sql` per crear el registre d'activitat i el límit de mida. Esborrar les dades del navegador pot eliminar dades locals o canvis pendents. L'expedient oficial continua al sistema del centre.
 
 ## Format de dades
 

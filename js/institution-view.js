@@ -1,4 +1,5 @@
 import { escapeHtml, icon } from "./formatting.js";
+import { loadComplianceProfile, pupilProfileError } from "./compliance.js";
 import {
   INSTITUTION_RESOURCES, INSTITUTION_ROLES, isFixedInstitutionAccess, isReadOnlyInstitutionAccess, loadInstitutionAccess
 } from "./institution-access.js";
@@ -11,7 +12,8 @@ function centreCards() {
   const cards = [
     ["institution-members", "group", "Membres", "Docents d'assignatura i tutors de grup d'aquest espai."],
     ["institution-invitations", "mail", "Invitacions", "Convida professorat, alumnat i famílies al centre."],
-    ["institution-permissions", "lock", "Permisos", "Decideix què pot llegir i escriure cada rol."]
+    ["institution-permissions", "lock", "Permisos", "Decideix què pot llegir i escriure cada rol."],
+    ["institution-privacy", "shield-check", "Privacitat", "Centre responsable, autoritzacions i condicions per pujar alumnat al núvol."]
   ];
   return `<div class="card-grid">${cards.map(([view, glyph, title, text]) =>
     `<button class="record-card centre-nav-card" type="button" data-navigate="${view}"><span class="metric-icon">${icon(glyph)}</span><h2 class="section-title">${title}</h2><p>${text}</p></button>`
@@ -72,6 +74,33 @@ function permissionCell(access, roleId, resourceId) {
   return `<div class="permission-checks">${box("read", "Lectura", level === "read" || level === "write")}${box("write", "Escriptura", level === "write")}</div>`;
 }
 
+function privacyMarkup() {
+  const profile = loadComplianceProfile();
+  const missing = pupilProfileError(profile);
+  const check = (name, checked, text) => `<label class="check-inline"><input type="checkbox" name="${name}" ${checked ? "checked" : ""}> ${text}</label>`;
+  return `${heading("CENTRE", "Privacitat", "El nom del centre d'aquesta fitxa és el que desbloqueja l'edició de l'alumnat. El centre del perfil docent no compta.")}
+    ${missing ? `<p class="field-hint">${escapeHtml(missing)}</p>` : `<p class="field-hint">La fitxa està completa per treballar en aquest dispositiu.</p>`}
+    <form id="compliance-form" class="panel"><div class="form-grid">
+      <div class="field full"><label for="compliance-centre">Centre responsable</label><input id="compliance-centre" name="centreName" required maxlength="160" value="${escapeHtml(profile.centreName)}"></div>
+      <div class="field"><label for="compliance-contact">Correu del responsable</label><input id="compliance-contact" name="contactEmail" type="email" required maxlength="160" value="${escapeHtml(profile.contactEmail)}"></div>
+      <div class="field"><label for="compliance-dpo">Delegat de protecció de dades (opcional)</label><input id="compliance-dpo" name="dpoEmail" type="email" maxlength="160" value="${escapeHtml(profile.dpoEmail)}"></div>
+      <div class="field full"><label for="compliance-authority">Autoritat de control</label><select id="compliance-authority" name="authority" required>
+        <option value="" ${profile.authority ? "" : "selected"}>Tria una autoritat</option>
+        <option value="apdcat" ${profile.authority === "apdcat" ? "selected" : ""}>APDCAT — centre públic de Catalunya</option>
+        <option value="aepd" ${profile.authority === "aepd" ? "selected" : ""}>AEPD — centre concertat o privat</option>
+      </select></div>
+      <div class="field full">${check("centreIsController", profile.centreIsController, "El centre és el responsable del tractament i aquesta eina no ho és.")}</div>
+      <div class="field full">${check("toolAuthorised", profile.toolAuthorised, "El centre ha autoritzat per escrit l'ús d'aquesta eina per a l'avaluació.")}</div>
+      <div class="field full">${check("purposeLimitation", profile.purposeLimitation, "Les observacions es limiten a la funció docent i no hi incorporo dades de salut, família o diagnòstics.")}</div>
+      <div class="field full">${check("supportDataAuthorised", profile.supportDataAuthorised, "El centre autoritza etiquetes d'adaptació, només visibles per al professorat que intervé.")}</div>
+      <div class="field full">${check("euRegionConfirmed", profile.euRegionConfirmed, "He comprovat que el projecte Supabase és a l'Espai Econòmic Europeu.")}</div>
+      <div class="field full">${check("art28Acknowledged", profile.art28Acknowledged, "El centre té un contracte de l'article 28 amb qui hostatja el núvol.")}</div>
+      <div class="field full">${check("dpiaAcknowledged", profile.dpiaAcknowledged, "El centre ha fet l'avaluació d'impacte d'aquest tractament.")}</div>
+      <p class="field-hint">Les tres darreres confirmacions són obligatòries abans de pujar alumnat al núvol. Consulta la <a href="privacitat.html" target="_blank" rel="noopener">política de privacitat</a>.</p>
+      <div class="form-actions"><span></span><button class="button button-primary" type="submit">${icon("check")} Desa la fitxa</button></div>
+    </div></form>`;
+}
+
 function permissionsMarkup() {
   const access = loadInstitutionAccess();
   const head = INSTITUTION_ROLES.map(role => `<th scope="col">${escapeHtml(role.name)}</th>`).join("");
@@ -90,9 +119,10 @@ export function institutionMarkup(view, data) {
   if (view === "institution-members") return membersMarkup(data);
   if (view === "institution-invitations") return invitationsMarkup();
   if (view === "institution-permissions") return permissionsMarkup();
+  if (view === "institution-privacy") return privacyMarkup();
   const teachers = data.subjectTeachers?.length || 0;
   const tutors = data.classTutors?.length || 0;
-  return `${heading("CENTRE", "Centre", "Organitza qui forma part del centre i què pot llegir o escriure cada rol.")}
+  return `${heading("CENTRE", "Centre", "Organitza qui forma part del centre, què pot llegir o escriure cada rol i com es protegeixen les dades.")}
     <div class="metric-grid">
       <div class="metric-card"><div class="metric-top"><span>Docents d'assignatura</span>${icon("book-stack", "metric-icon")}</div><div class="metric-value">${teachers}</div></div>
       <div class="metric-card"><div class="metric-top"><span>Tutors de grup</span>${icon("group", "metric-icon")}</div><div class="metric-value">${tutors}</div></div>
