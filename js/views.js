@@ -31,7 +31,6 @@ import {
   getEvaluationConfig, getEvaluationItems, getQuestionFormat, isQuestionBasedEvaluation
 } from "./assessment.js";
 import { institutionMarkup } from "./institution-view.js";
-import { devAccessEnabled } from "./dev-access.js";
 
 const content = document.querySelector("#app-content");
 let activityTableResizeObserver;
@@ -247,15 +246,6 @@ function setView(view) {
   render();
 }
 
-function updateDevAccessButton() {
-  const button = document.querySelector("#dev-access-button");
-  if (!button) return;
-  const enabled = devAccessEnabled();
-  button.hidden = !enabled;
-  button.title = "Desactiva l'accés de desenvolupament";
-  button.setAttribute("aria-pressed", enabled ? "true" : "false");
-}
-
 function updateSidebarProfile() {
   const profile = data.teacherProfile;
   applyAppearance(profile.appearance);
@@ -268,7 +258,6 @@ function updateSidebarProfile() {
 
 function render() {
   updateSidebarProfile();
-  updateDevAccessButton();
   if (state.currentView === "overview") renderOverview();
   if (state.currentView === "students") {
     if (!state.selectedStudentId) renderStudents();
@@ -374,11 +363,6 @@ function renderTeacherProfile() {
       <div class="panel-heading"><div><h2 class="section-title">Ritme d'activitat docent</h2><span class="section-caption">Activitats planificades i seguiments registrats, últims sis mesos</span></div></div>
       <div class="teacher-chart-legend"><span><i class="teacher-chart-legend-dot teacher-chart-activities"></i>Activitats</span><span><i class="teacher-chart-legend-dot teacher-chart-followups"></i>Seguiments</span></div>
       ${activityIds.size || dailyFollowups.length ? `<div class="teacher-activity-chart">${chart}</div>` : '<div class="teacher-chart-empty">Encara no hi ha activitat docent registrada aquest curs.</div>'}
-    </section>
-    <section class="panel">
-      <div class="panel-heading"><div><h2 class="section-title">Accés de desenvolupament</h2><span class="section-caption">Per provar totes les pantalles i edicions en aquest navegador</span></div></div>
-      <label class="check-inline" for="dev-access-toggle"><input id="dev-access-toggle" type="checkbox" ${devAccessEnabled() ? "checked" : ""}> Mostra totes les funcions i permet editar-ho tot</label>
-      <p class="field-hint">No canvia els permisos del centre ni permet pujar dades d'alumnat al núvol. També s'activa amb <code>?dev=1</code> i es tanca amb <code>?dev=0</code>.</p>
     </section>`;
 }
 

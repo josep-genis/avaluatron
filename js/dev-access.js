@@ -1,23 +1,22 @@
-const STORAGE_KEY = "avaluatro.dev-access";
+const LEGACY_KEY = "avaluatro.dev-access";
 
-export function devAccessEnabled(storage = globalThis.localStorage) {
-  try {
-    return storage?.getItem(STORAGE_KEY) === "1";
-  } catch {
-    return false;
-  }
+let enabled = false;
+
+try {
+  globalThis.localStorage?.removeItem(LEGACY_KEY);
+} catch {
+  // The previous browser flag is ignored even if storage is unavailable.
 }
 
-export function setDevAccess(enabled, storage = globalThis.localStorage) {
-  if (!storage) return devAccessEnabled();
-  if (enabled) storage.setItem(STORAGE_KEY, "1");
-  else storage.removeItem(STORAGE_KEY);
-  return Boolean(enabled);
+export function devAccessEnabled() {
+  return enabled;
 }
 
-export function applyDevAccessQuery(location = globalThis.location, storage = globalThis.localStorage) {
-  const value = new URLSearchParams(location?.search || "").get("dev");
-  if (value === "1") return setDevAccess(true, storage);
-  if (value === "0") return setDevAccess(false, storage);
-  return devAccessEnabled(storage);
+export function applyDevAccessUser(user) {
+  enabled = user?.app_metadata?.avaluatro_dev === true;
+  return enabled;
+}
+
+export function clearDevAccess() {
+  enabled = false;
 }

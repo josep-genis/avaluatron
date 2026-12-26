@@ -3,6 +3,7 @@ import { mergeWorkspaces } from "./merge.js";
 import {
   cloudProfileError, loadComplianceProfile, passwordPolicyError, recordAudit, workspaceHasPupilData
 } from "./compliance.js";
+import { applyDevAccessUser, clearDevAccess, devAccessEnabled } from "./dev-access.js";
 
 const ACTIVE_KEY = "avaluatro.cloud.active.v1";
 const LOCAL_MODE_KEY = "avaluatro.cloud.local-mode.v1";
@@ -46,7 +47,7 @@ function publicConfig(url, key) {
   return { url: parsed.origin, key };
 }
 
-export function createCloud({ readLocal, applyData, validate, serialize, notify, projectConfig = supabaseConfig }) {
+export function createCloud({ readLocal, applyData, validate, serialize, notify, onAccessChange, projectConfig = supabaseConfig }) {
   const dialog = document.querySelector("#cloud-dialog");
   const button = document.querySelector("#cloud-button");
   const status = document.querySelector("#cloud-status");
@@ -163,6 +164,7 @@ export function createCloud({ readLocal, applyData, validate, serialize, notify,
             return;
           } else if (session.user.id === active.userId) {
             authRequired = false;
+            refreshDevAccess();
             sync();
           } else {
             authRequired = true;
@@ -171,6 +173,21 @@ export function createCloud({ readLocal, applyData, validate, serialize, notify,
         }, 0);
       }
     });
+  }
+
+  async function refreshDevAccess() {
+    const before = devAccessEnabled();
+    if (!client || !active || projectMismatch) clearDevAccess();
+    else {
+      try {
+        const { data: result, error } = await client.auth.getUser();
+        if (error || result.user?.id !== active.userId) clearDevAccess();
+        else applyDevAccessUser(result.user);
+      } catch {
+        clearDevAccess();
+      }
+    }
+    if (before !== devAccessEnabled()) onAccessChange?.();
   }
 
   function reportError(error) {
@@ -267,12 +284,14 @@ export function createCloud({ readLocal, applyData, validate, serialize, notify,
       activated = true;
       display();
       dialog.close();
+      await refreshDevAccess();
       await sync();
     } catch (error) {
       if (!activated) {
         active = undefined;
         cache = undefined;
         rawCache = undefined;
+        clearDevAccess();
       }
       throw error;
     } finally {
@@ -527,6 +546,7 @@ export function createCloud({ readLocal, applyData, validate, serialize, notify,
       const localData = readLocal();
       localStorage.setItem(LOCAL_MODE_KEY, "1");
       localStorage.removeItem(ACTIVE_KEY);
+      clearDevAccess();
       active = undefined;
       cache = undefined;
       rawCache = undefined;
@@ -662,7 +682,10 @@ export function createCloud({ readLocal, applyData, validate, serialize, notify,
         }
         initializeClient();
         display();
-        if (active && !recovering) sync();
+        if (active && !recovering) {
+          refreshDevAccess();
+          sync();
+        }
         else if (client && !recovering) client.auth.getSession().then(({ data: result, error }) => {
           if (error) throw error;
           if (result.session?.user && !localStorage.getItem(LOCAL_MODE_KEY)) return activate(result.session.user);

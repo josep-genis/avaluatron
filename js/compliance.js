@@ -1,3 +1,5 @@
+import { devAccessEnabled } from "./dev-access.js";
+
 const PROFILE_KEY = "avaluatro.compliance.v1";
 const AUDIT_KEY = "avaluatro.audit.v1";
 const AUDIT_LIMIT = 200;
@@ -79,7 +81,7 @@ export function cloudProfileError(profile) {
 }
 
 export function supportDataAuthorised(profile = readProfile(globalThis.localStorage)) {
-  if (globalThis.localStorage?.getItem("avaluatro.dev-access") === "1") return true;
+  if (devAccessEnabled()) return true;
   return normalizeComplianceProfile(profile).supportDataAuthorised && !pupilProfileError(profile);
 }
 

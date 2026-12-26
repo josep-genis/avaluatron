@@ -71,6 +71,7 @@ window.supabase = {
       auth: {
         onAuthStateChange(fn) { callback = fn; },
         async getSession() { return { data: { session }, error: null }; },
+        async getUser() { return session?.user ? { data: { user: session.user }, error: null } : { data: { user: null }, error: { message: "Auth session missing" } }; },
         async signInWithPassword({ email, password }) {
           if (email !== "teacher@example.com" || password !== registeredPassword) {
             return { data: { session: null }, error: { message: "Invalid login credentials" } };

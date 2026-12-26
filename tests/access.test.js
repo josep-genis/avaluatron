@@ -1,14 +1,12 @@
 import {
   canEditSubjectRecords, canSeeStudent, canSeeSubject, canTeacherEditSubjectRubric, canTeacherGradeEvidence
 } from "../js/data.js";
-import { setDevAccess } from "../js/dev-access.js";
+import { applyDevAccessUser, clearDevAccess } from "../js/dev-access.js";
 
 const results = document.querySelector("#results");
 const assert = (condition, message) => { if (!condition) throw new Error(message); };
 const key = "avaluatro.institution-access";
-const devKey = "avaluatro.dev-access";
 const previous = localStorage.getItem(key);
-const previousDev = localStorage.getItem(devKey);
 
 const workspace = {
   currentAcademicYearId: "curs-1",
@@ -37,7 +35,7 @@ const workspace = {
 
 function run() {
   localStorage.removeItem(key);
-  setDevAccess(false);
+  clearDevAccess();
   assert(canSeeStudent(workspace, "al-1", null) === true, "A subject teacher sees a student in the assigned group");
   assert(canSeeStudent(workspace, "al-2", null) === false, "A subject teacher does not see a student from another group");
   assert(canSeeSubject(workspace, "as-1", null) === true, "A subject teacher sees the assigned subject");
@@ -63,11 +61,13 @@ function run() {
   const open = { ...workspace, teacherProfile: { name: "Centre" }, subjectTeachers: [], classTutors: [] };
   assert(canSeeStudent(open, "al-1", null) && canSeeStudent(open, "al-2", null), "A person without a duty still sees the whole workspace");
 
-  setDevAccess(true);
+  applyDevAccessUser({ app_metadata: { avaluatro_dev: true } });
   assert(canSeeStudent(tutor, "al-2", null) === true, "Development access shows every student");
   assert(canTeacherEditSubjectRubric(tutor, "as-1", null) === true, "Development access can edit every rubric");
   assert(canTeacherGradeEvidence(tutor, "as-1", "of-1", "gc-1", [], null, "Joan Martí") === true, "Development access can edit every grade");
-  setDevAccess(false);
+  applyDevAccessUser({ app_metadata: { avaluatro_dev: "true" } });
+  assert(canSeeStudent(tutor, "al-2", null) === false, "A text claim does not grant development access");
+  clearDevAccess();
 
   results.textContent = "PASS: subject teacher writes only their students; class tutor reads the class and cannot edit";
 }
@@ -77,6 +77,5 @@ catch (error) { results.textContent = `FAIL: ${error.stack || error.message}`; }
 finally {
   if (previous === null) localStorage.removeItem(key);
   else localStorage.setItem(key, previous);
-  if (previousDev === null) localStorage.removeItem(devKey);
-  else localStorage.setItem(devKey, previousDev);
+  clearDevAccess();
 }

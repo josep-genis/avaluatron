@@ -38,7 +38,6 @@ import { enableReordering } from "./js/reorder.js";
 import {
   defaultInstitutionAccess, institutionAccessFromChecks, saveInstitutionAccess
 } from "./js/institution-access.js";
-import { applyDevAccessQuery, setDevAccess } from "./js/dev-access.js";
 import {
   exportActivityTable, exportActivityGroupsTable, exportActivityRubricTable,
   openActivityRubricReport
@@ -1084,12 +1083,6 @@ document.querySelector(".brand").addEventListener("click", event => {
 });
 document.querySelector("#export-button").addEventListener("click", exportData);
 document.querySelector("#teacher-profile-button").addEventListener("click", () => setView("teacher-profile"));
-document.querySelector("#dev-access-button").addEventListener("click", () => {
-  setDevAccess(false);
-  clearDevQuery();
-  render();
-  showToast("Accés de desenvolupament desactivat.");
-});
 document.querySelector("#import-button").addEventListener("click", () => document.querySelector("#import-file").click());
 document.querySelector("#import-file").addEventListener("change", event => {
   const file = event.target.files?.[0];
@@ -1828,13 +1821,6 @@ dialogContent.addEventListener("change", event => {
 });
 
 content.addEventListener("change", event => {
-  if (event.target.id === "dev-access-toggle") {
-    setDevAccess(event.target.checked);
-    clearDevQuery();
-    render();
-    showToast(event.target.checked ? "Accés de desenvolupament activat." : "Accés de desenvolupament desactivat.");
-    return;
-  }
   const input = event.target.closest("#institution-access-form input[type='checkbox']");
   if (!input || input.disabled) return;
   const read = content.querySelector(`#institution-access-form input[data-role="${input.dataset.role}"][data-resource="${input.dataset.resource}"][data-access="read"]`);
@@ -2928,14 +2914,6 @@ content.addEventListener("change", event => {
 for (const eventType of ["click", "submit", "change", "input"]) {
   document.addEventListener(eventType, syncNavigation);
 }
-applyDevAccessQuery();
-
-function clearDevQuery() {
-  const url = new URL(location.href);
-  if (!url.searchParams.has("dev")) return;
-  url.searchParams.delete("dev");
-  history.replaceState(null, "", `${url.pathname}${url.search}${url.hash}`);
-}
 initializeNavigation(render, dialog, showToast);
 startIconDecorator();
 cloud = createCloud({
@@ -2949,6 +2927,10 @@ cloud = createCloud({
     setView("overview");
     syncNavigation();
   },
-  notify: showToast
+  notify: showToast,
+  onAccessChange: () => {
+    state.accountId = cloud?.getAccountId?.() || null;
+    render();
+  }
 });
 cloud.start();
