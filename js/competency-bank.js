@@ -8,7 +8,7 @@ export const COMPETENCY_BANK = await response.json();
 const clone = value => JSON.parse(JSON.stringify(value));
 
 export function isBankCompetency(id) {
-  return COMPETENCY_BANK.some(competency => competency.id === id);
+  return String(id || "").startsWith("bank-") || COMPETENCY_BANK.some(competency => competency.id === id);
 }
 
 export function getBankCompetency(id) {

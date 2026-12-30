@@ -8,6 +8,7 @@ const labels = {
   institution: "Centre", "institution-students": "Alumnat",
   "institution-members": "Membres", "institution-invitations": "Invitacions",
   "institution-permissions": "Permisos", "institution-privacy": "Privacitat",
+  administration: "Centres", "administration-competencies": "Competències del banc",
   "teacher-profile": "Perfil docent"
 };
 const selectionDefaults = {
@@ -33,7 +34,7 @@ function routeKey(route) {
   const { currentView: view } = route;
   if (view === "students" || view === "institution-students") return JSON.stringify([view, route.selectedStudentId, route.selectedStudentSubjectId, route.selectedStudentLevelId]);
   if (view === "subjects") return JSON.stringify([view, route.selectedSubjectId, route.selectedLevelId, route.selectedSequence]);
-  if (view === "competencies") return JSON.stringify([view, route.selectedCompetencyId]);
+  if (view === "competencies" || view === "administration-competencies") return JSON.stringify([view, route.selectedCompetencyId]);
   if (view === "activities" || view === "activity-rubric" || view === "activity-report") {
     return JSON.stringify([view, route.selectedActivityId, view === "activity-report" ? route.selectedStudentId : null,
       view === "activity-report" ? route.activityReportReturnView : null,

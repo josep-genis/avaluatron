@@ -52,6 +52,11 @@ function membersMarkup(data) {
     ${table}`;
 }
 
+export function administrationMarkup() {
+  return `${heading("ADMINISTRACIÓ", "Centres", "Crea el centre al servidor. El correu indicat és el compte que el gestiona i la base de les invitacions.")}
+    <section class="panel" id="centre-setup"><div class="panel-heading"><div><h2 class="section-title">Crea el centre</h2><span class="section-caption">Només un compte de desenvolupament pot crear-lo.</span></div></div><p class="field-hint">Carregant…</p></section>`;
+}
+
 function invitationsMarkup() {
   return `${heading("CENTRE", "Invitacions", "Les invitacions es desen al centre i caduquen al cap de set dies.")}
     <div class="empty-state"><strong>Les invitacions del núvol no es poden consultar</strong>El client institucional està desactivat en aquest navegador. Quan es connecti, aquí podràs convidar un rol i seguir les invitacions pendents.</div>`;

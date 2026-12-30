@@ -7,7 +7,7 @@ import {
 } from "./js/data.js";
 import { data, state, setData } from "./js/state.js";
 import {
-  setView, render, getClassGroup, classGroupOptions, subgroupOptions,
+  setView, render, setCentreClient, getClassGroup, classGroupOptions, subgroupOptions,
   renderClassGroups, renderSubjectDetail, renderLevelDetail, renderLevelSequence, renderActivityDetail, renderActivityStudentReport, renderActivityRubric, renderStudentDetail, renderStudentSubjectReport, activityRubricEvidenceRowMarkup, activityRubricAdaptedDescriptorRowMarkup, activityRubricCompetencyMarkup, studentDisplayName,
   updateActivityAssessmentRow, refreshActivityGroups, competencyOutcomeMarkup, competencyCriterionMarkup, competencyTagChip,
   getStudentCompetencyEvidenceSummaryMarkup
@@ -39,6 +39,8 @@ import {
   defaultInstitutionAccess, institutionAccessFromChecks, saveInstitutionAccess
 } from "./js/institution-access.js";
 import { setNavSectionOpen } from "./js/nav-access.js";
+import { devAccessEnabled } from "./js/dev-access.js";
+import { centreError, createCentre } from "./js/centre.js";
 import {
   exportActivityTable, exportActivityGroupsTable, exportActivityRubricTable,
   openActivityRubricReport
@@ -858,14 +860,15 @@ function setupActivityGroupMemberPicker(students, selected) {
   renderChips();
 }
 
-function openCompetencyDialog() {
-  openDialog("Crea una competència", "Descriu una capacitat observable. Després hi podràs afegir resultats d'aprenentatge i criteris d'avaluació.", `<div class="form-grid">
+function openCompetencyDialog(bank = false) {
+  openDialog(bank ? "Crea una competència del banc" : "Crea una competència pròpia", "Descriu una capacitat observable. Després hi podràs afegir resultats d'aprenentatge i criteris d'avaluació.", `<div class="form-grid">
     <div class="field full"><label for="competency-name">Nom de la competència</label><input id="competency-name" name="name" required maxlength="140" placeholder="Ex.: Avaluar l'impacte ecològic d'una tecnologia"></div>
     <div class="field full"><label for="competency-description">Descripció</label><textarea id="competency-description" name="description" maxlength="500" placeholder="Quines accions o coneixements demostren aquesta competència?"></textarea></div>
     <div class="field full"><label for="competency-type">Tipus de competència</label><select id="competency-type" name="competencyType"><option value="specific">No transversal</option><option value="transversal">Transversal</option></select></div>
   </div>`, "Desa la competència");
   dialogForm.dataset.formType = "competency";
   dialogForm.dataset.recordId = "";
+  dialogForm.dataset.bank = bank ? "1" : "";
 }
 
 function openActivityDialog(activityId = null) {
@@ -1224,7 +1227,14 @@ document.addEventListener("click", event => {
       if (!requirePupilProfile()) return;
       document.querySelector("#student-csv-file").click();
     }
-    if (action === "create-competency") openCompetencyDialog();
+    if (action === "create-competency") openCompetencyDialog(false);
+    if (action === "create-bank-competency") {
+      if (!devAccessEnabled()) {
+        showToast("Només un compte de desenvolupament pot crear una competència del banc.", true);
+        return;
+      }
+      openCompetencyDialog(true);
+    }
     if (action === "create-activity") openActivityDialog();
     if (action === "create-class-group") openClassGroupDialog();
     if (action === "create-academic-year") openAcademicYearDialog();
@@ -1847,10 +1857,34 @@ content.addEventListener("submit", event => {
     showToast("Permisos del centre desats en aquest navegador.");
     return;
   }
+  if (event.target.id === "centre-create-form") {
+    event.preventDefault();
+    createCentreFromForm(event.target);
+    return;
+  }
   if (event.target.id !== "compliance-form") return;
   event.preventDefault();
   saveComplianceForm(new FormData(event.target));
 });
+
+async function createCentreFromForm(form) {
+  const client = cloud?.getClient?.();
+  if (!client) {
+    showToast("Cal iniciar sessió per crear el centre.", true);
+    return;
+  }
+  const button = form.querySelector("button[type='submit']");
+  button.disabled = true;
+  try {
+    if (!devAccessEnabled()) throw new Error("Només un compte de desenvolupament pot crear el centre.");
+    await createCentre(client, form.name.value, form.code.value, form.email.value);
+    showToast("Centre creat. El correu indicat és el compte que el gestiona.");
+    render();
+  } catch (error) {
+    showToast(error?.code ? centreError(error) : (error.message || centreError(error)), true);
+    button.disabled = false;
+  }
+}
 
 dialogForm.addEventListener("submit", event => {
   event.preventDefault();
@@ -2339,10 +2373,15 @@ dialogForm.addEventListener("submit", event => {
   }
   if (formType === "competency") {
     const competencyType = formData.get("competencyType") === "transversal" ? "transversal" : "specific";
-    const competency = { id: makeId("co"), competencyType, name: String(formData.get("name")).trim(), description: String(formData.get("description")).trim(), learningOutcomes: [], educationalLevels: [], subjects: competencyType === "transversal" ? ["Competències transversals"] : [] };
+    const bank = dialogForm.dataset.bank === "1";
+    if (bank && !devAccessEnabled()) {
+      showToast("Només un compte de desenvolupament pot crear una competència del banc.", true);
+      return;
+    }
+    const competency = { id: makeId(bank ? "bank" : "co"), competencyType, name: String(formData.get("name")).trim(), description: String(formData.get("description")).trim(), learningOutcomes: [], educationalLevels: [], subjects: competencyType === "transversal" ? ["Competències transversals"] : [] };
     data.competencies.push(competency);
     state.selectedCompetencyId = competency.id;
-    state.currentView = "competencies";
+    state.currentView = bank ? "administration-competencies" : "competencies";
   }
   if (formType === "activity" || formType === "edit-activity") {
     const activity = formType === "edit-activity" ? data.activities.find(item => item.id === recordId) : null;
@@ -2928,6 +2967,7 @@ cloud = createCloud({
   applyData: value => {
     if (dialog.open) dialog.close();
     state.accountId = cloud?.getAccountId?.() || null;
+    setCentreClient(cloud?.getClient?.() || null);
     setData(value);
     setView("overview");
     syncNavigation();
@@ -2935,7 +2975,9 @@ cloud = createCloud({
   notify: showToast,
   onAccessChange: () => {
     state.accountId = cloud?.getAccountId?.() || null;
+    setCentreClient(cloud?.getClient?.() || null);
     render();
   }
 });
 cloud.start();
+setCentreClient(cloud.getClient());

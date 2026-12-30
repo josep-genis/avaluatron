@@ -30,10 +30,51 @@ import { getActivityStudentReportMarkup } from "./activity-report.js";
 import {
   getEvaluationConfig, getEvaluationItems, getQuestionFormat, isQuestionBasedEvaluation
 } from "./assessment.js";
-import { institutionMarkup } from "./institution-view.js";
+import { administrationMarkup, institutionMarkup } from "./institution-view.js";
+import { devAccessEnabled } from "./dev-access.js";
+import { centreError, loadMyCentres } from "./centre.js";
 import { applySidebarNav, canSeeNavView, guardNavView } from "./nav-access.js";
 
 const content = document.querySelector("#app-content");
+let centreClient = null;
+let centreLoad = 0;
+
+export function setCentreClient(client) {
+  centreClient = client;
+}
+
+function centreRoleName(role) {
+  return { school_admin: "Administració", teacher: "Docent", student: "Alumnat", parent: "Família" }[role] || role;
+}
+
+async function fillCentrePanel() {
+  const panel = document.querySelector("#centre-setup");
+  if (!panel) return;
+  const loadId = ++centreLoad;
+  if (!devAccessEnabled() || !centreClient) {
+    panel.innerHTML = `<div class="panel-heading"><div><h2 class="section-title">Crea el centre</h2></div></div><p class="field-hint">Cal una sessió de desenvolupament per crear el centre.</p>`;
+    return;
+  }
+  try {
+    const centres = await loadMyCentres(centreClient);
+    if (loadId !== centreLoad || !document.querySelector("#centre-setup")) return;
+    const current = document.querySelector("#centre-setup");
+    const listed = centres.length
+      ? centres.map(centre => `<p><strong>${escapeHtml(centre.name)}</strong> · ${escapeHtml(centre.code)} · ${escapeHtml(centreRoleName(centre.role))}</p>`).join("")
+      : `<p class="field-hint">Aquest compte de desenvolupament no gestiona cap centre. El compte del correu indicat en serà l'administració.</p>`;
+    current.innerHTML = `<div class="panel-heading"><div><h2 class="section-title">Crea el centre</h2><span class="section-caption">El servidor desa el centre. El correu és el compte que el gestiona i la base de les invitacions.</span></div></div>
+      ${listed}
+      <form id="centre-create-form" class="form-grid">
+        <div class="field"><label for="centre-name">Nom del centre</label><input id="centre-name" name="name" required maxlength="120"></div>
+        <div class="field"><label for="centre-code">Codi</label><input id="centre-code" name="code" required maxlength="32" autocomplete="off"><span class="field-hint">Entre 2 i 32 lletres, xifres o guions.</span></div>
+        <div class="field full"><label for="centre-admin-email">Correu de l'administració</label><input id="centre-admin-email" name="email" type="email" required maxlength="200"><span class="field-hint">Si el compte ja existeix, en queda com a administració. Si encara no existeix, es crea la invitació per a aquest correu.</span></div>
+        <div class="form-actions"><span></span><button class="button button-primary" type="submit">Crea el centre</button></div>
+      </form>`;
+  } catch (error) {
+    if (loadId !== centreLoad || !document.querySelector("#centre-setup")) return;
+    document.querySelector("#centre-setup").innerHTML = `<div class="panel-heading"><div><h2 class="section-title">Centre al servidor</h2></div></div><p class="field-hint">${escapeHtml(centreError(error))}</p>`;
+  }
+}
 let activityTableResizeObserver;
 const collapsedSections = new Set();
 
@@ -241,7 +282,7 @@ function setView(view) {
   state.selectedSequence = false;
   state.activityReturnToSequence = false;
   document.querySelectorAll(".nav-link").forEach(button => button.classList.toggle("active", button.dataset.view === view));
-  const labels = { overview: "Resum", students: "Alumnes", groups: "Grups classe", subjects: "Assignatures", activities: "Activitats i proves", "daily-followup": "Seguiment diari", competencies: "Competències", institution: "Centre", "institution-students": "Alumnat", "institution-members": "Membres", "institution-invitations": "Invitacions", "institution-permissions": "Permisos", "institution-privacy": "Privacitat", "teacher-profile": "Perfil docent" };
+  const labels = { overview: "Resum", students: "Alumnes", groups: "Grups classe", subjects: "Assignatures", activities: "Activitats i proves", "daily-followup": "Seguiment diari", competencies: "Competències", institution: "Centre", "institution-students": "Alumnat", "institution-members": "Membres", "institution-invitations": "Invitacions", "institution-permissions": "Permisos", "institution-privacy": "Privacitat", administration: "Centres", "administration-competencies": "Competències del banc", "teacher-profile": "Perfil docent" };
   document.querySelector("#current-section").textContent = labels[view] || "Resum";
   render();
 }
@@ -278,6 +319,11 @@ function render() {
   if (state.currentView === "activity-report") renderActivityStudentReport();
   if (state.currentView === "daily-followup") renderDailyFollowup();
   if (state.currentView === "competencies") renderCompetencies();
+  if (state.currentView === "administration") {
+    content.innerHTML = administrationMarkup();
+    fillCentrePanel();
+  }
+  if (state.currentView === "administration-competencies") renderAdministrationCompetencies();
   if (state.currentView.startsWith("institution") && state.currentView !== "institution-students") {
     content.innerHTML = institutionMarkup(state.currentView, data);
   }
@@ -1621,7 +1667,7 @@ function renderCompetencies() {
   const levelFilter = `<select class="search-input group-filter" id="competency-level" aria-label="Filtra per nivell educatiu"><option value="">Tots els nivells</option>${EDUCATIONAL_LEVELS.flatMap(stage => stage.levels).map(level => `<option value="${escapeHtml(level)}" ${state.competencyLevel === level ? "selected" : ""}>${escapeHtml(level)}</option>`).join("")}</select>`;
   const subjectFilter = `<select class="search-input group-filter" id="competency-subject" aria-label="Filtra per matèria"><option value="">Totes les matèries</option>${subjects.map(subject => `<option value="${escapeHtml(subject)}" ${state.competencySubject === subject ? "selected" : ""}>${escapeHtml(subject)}</option>`).join("")}</select>`;
   const typeFilter = `<select class="search-input group-filter" id="competency-type" aria-label="Filtra per tipus"><option value="">Totes les competències</option><option value="transversal" ${state.competencyType === "transversal" ? "selected" : ""}>Transversals</option><option value="specific" ${state.competencyType === "specific" ? "selected" : ""}>No transversals</option></select>`;
-  const action = `${levelFilter}${subjectFilter}${typeFilter}<select class="search-input group-filter" id="competency-source" aria-label="Filtra per origen"><option value="">Totes</option><option value="bank" ${state.competencySource === "bank" ? "selected" : ""}>Banc de competències</option><option value="custom" ${state.competencySource === "custom" ? "selected" : ""}>Pròpies</option></select><input class="search-input" id="competency-search" type="search" placeholder="Cerca competències, resultats o criteris…" value="${escapeHtml(state.competencyQuery)}" aria-label="Cerca competències"><button class="button button-primary" type="button" data-action="create-competency">${icon("plus")} Crea competència</button>`;
+  const action = `${levelFilter}${subjectFilter}${typeFilter}<select class="search-input group-filter" id="competency-source" aria-label="Filtra per origen"><option value="">Totes</option><option value="bank" ${state.competencySource === "bank" ? "selected" : ""}>Banc de competències</option><option value="custom" ${state.competencySource === "custom" ? "selected" : ""}>Pròpies</option></select><input class="search-input" id="competency-search" type="search" placeholder="Cerca competències, resultats o criteris…" value="${escapeHtml(state.competencyQuery)}" aria-label="Cerca competències"><button class="button button-primary" type="button" data-action="create-competency">${icon("plus")} Crea competència pròpia</button>`;
   content.innerHTML = `${pageHeading("OBJECTIUS D'APRENENTATGE", "Competències", "Cerca al banc de competències compartit o crea’n de pròpies, amb els seus resultats d'aprenentatge i criteris d'avaluació.", action)}<div id="competency-results">${competencyCards()}</div>`;
   for (const [id, key] of [["#competency-source", "competencySource"], ["#competency-level", "competencyLevel"], ["#competency-subject", "competencySubject"], ["#competency-type", "competencyType"]]) {
     document.querySelector(id).addEventListener("change", event => {
@@ -1663,6 +1709,16 @@ function competencyTagEditor(name, label, selected, options, placeholder, allowN
     <div class="tag-list">${selected.map(value => competencyTagChip(name, value)).join("")}</div></div>`;
 }
 
+function renderAdministrationCompetencies() {
+  if (state.selectedCompetencyId) {
+    renderCompetencyDetail();
+    return;
+  }
+  const bank = data.competencies.filter(competency => isBankCompetency(competency.id));
+  content.innerHTML = `${pageHeading("ADMINISTRACIÓ", "Competències del banc", "Les competències que no són pròpies del professor es creen aquí. Només un compte de desenvolupament hi té accés.", `<button class="button button-primary" type="button" data-action="create-bank-competency">${icon("plus")} Crea competència del banc</button>`)}
+    ${bank.length ? `<div class="card-grid">${bank.map(competency => `<article class="record-card"><div class="record-card-top"><h3>${escapeHtml(competency.name)}</h3><span class="badge">Banc</span></div><p>${escapeHtml(competency.description || "Sense descripció")}</p><button class="text-button" type="button" data-edit-competency="${escapeHtml(competency.id)}">Obre la competència ${icon("arrow-right")}</button></article>`).join("")}</div>` : `<div class="empty-state"><strong>Encara no hi ha competències del banc</strong>Crea la primera competència compartida.</div>`}`;
+}
+
 function renderCompetencyDetail() {
   const competency = data.competencies.find(item => item.id === state.selectedCompetencyId);
   if (!competency) {
@@ -1672,7 +1728,7 @@ function renderCompetencyDetail() {
   }
   const bank = isBankCompetency(competency.id);
   const modified = bank && JSON.stringify(withoutUnmodifiedBank({ competencies: [competency] }).competencies).length > 2;
-  content.innerHTML = `<button class="detail-back" type="button" data-back="competencies">${icon("arrow-left")} Torna a les competències</button>
+  content.innerHTML = `<button class="detail-back" type="button" data-back="competencies">${icon("arrow-left")} ${state.currentView === "administration-competencies" ? "Torna a les competències del banc" : "Torna a les competències"}</button>
     ${pageHeading(bank ? "BANC DE COMPETÈNCIES" : "COMPETÈNCIA PRÒPIA", escapeHtml(competency.name), bank ? (modified ? "Aquesta competència del banc té canvis propis." : "Competència del banc compartit. Si l'edites, els canvis només s'apliquen a les teves dades.") : "Edita’n tota la informació.")}
     <form id="competency-form" data-competency-id="${escapeHtml(competency.id)}">
       <div class="field"><label for="competency-detail-name">Nom de la competència</label><input id="competency-detail-name" name="name" required maxlength="140" value="${escapeHtml(competency.name)}"></div>

@@ -1,6 +1,8 @@
 # Accés de desenvolupament
 
-L’accés de desenvolupament deixa veure totes les pantalles i editar rúbriques, notes i seguiments en la sessió del compte marcat. No canvia els permisos del centre, no activa la capa institucional i no autoritza pujar dades d’alumnat al núvol.
+L’accés de desenvolupament deixa veure totes les pantalles i editar rúbriques, notes i seguiments en la sessió del compte marcat. També obre la secció **Administració**, on es creen els centres i les competències del banc. No autoritza pujar dades d’alumnat al núvol.
+
+Per crear un centre, torna a executar [supabase/institutional-schema.sql](supabase/institutional-schema.sql). La funció nova només accepta un compte de desenvolupament i demana el correu del compte que gestionarà el centre.
 
 La marca viu a `app_metadata` del compte. El navegador no la pot escriure. No la posis a `user_metadata`: qualsevol persona amb sessió pot modificar aquest camp.
 

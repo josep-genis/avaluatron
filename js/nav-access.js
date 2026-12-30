@@ -1,4 +1,5 @@
 import { hasLimitedAccess } from "./data.js";
+import { devAccessEnabled } from "./dev-access.js";
 import { institutionAccessLevel, loadInstitutionAccess } from "./institution-access.js";
 import { data, state } from "./state.js";
 
@@ -14,6 +15,7 @@ const CENTRE_VIEWS = {
   "institution-privacy": ["school_admin"],
   institution: ["school_admin"]
 };
+const ADMIN_VIEWS = ["administration", "administration-competencies"];
 
 export function currentNavRole() {
   if (state.institutionRole) return state.institutionRole;
@@ -27,6 +29,7 @@ function teacherCanRead(resourceId) {
 
 export function canSeeNavView(view, role = currentNavRole()) {
   if (view === "overview" || view === "teacher-profile") return true;
+  if (ADMIN_VIEWS.includes(view)) return devAccessEnabled();
   if (PROFESSOR_VIEWS.includes(view)) return role === "teacher" || role === "school_admin";
   if (view === "groups" && role === "teacher") {
     return teacherCanRead("group-grades") || teacherCanRead("subject-grades");
@@ -39,10 +42,11 @@ function readSections() {
     const stored = JSON.parse(localStorage.getItem(SECTION_KEY) || "{}");
     return {
       professor: stored.professor !== false,
-      centre: stored.centre !== false
+      centre: stored.centre !== false,
+      admin: stored.admin !== false
     };
   } catch {
-    return { professor: true, centre: true };
+    return { professor: true, centre: true, admin: true };
   }
 }
 
