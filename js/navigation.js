@@ -1,4 +1,5 @@
 import { data, state } from "./state.js";
+import { applySidebarNav, canSeeNavView } from "./nav-access.js";
 
 const labels = {
   overview: "Resum", students: "Alumnes", groups: "Grups classe",
@@ -122,6 +123,7 @@ function updateNavigation() {
     : route.currentView;
   document.querySelectorAll(".nav-link").forEach(button => button.classList.toggle("active", button.dataset.view === activeView));
   document.querySelector("#teacher-profile-button").classList.toggle("active", activeView === "teacher-profile");
+  applySidebarNav();
   const crumbs = getCrumbs(route);
   crumbRoutes = crumbs.map(crumb => crumb.route);
   breadcrumbs.replaceChildren();

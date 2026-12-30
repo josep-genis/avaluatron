@@ -256,7 +256,7 @@ const TEST_SUITE_PAGE_STRUCTURE = {
     TEST_UTILS.log('Testing navigation menu...', 'test');
     
     const navItems = [
-      'overview', 'students', 'groups', 'subjects', 'activities', 'daily-followup', 'competencies'
+      'students', 'groups', 'subjects', 'activities', 'daily-followup', 'competencies'
     ];
     
     for (const item of navItems) {

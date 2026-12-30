@@ -38,6 +38,7 @@ import { enableReordering } from "./js/reorder.js";
 import {
   defaultInstitutionAccess, institutionAccessFromChecks, saveInstitutionAccess
 } from "./js/institution-access.js";
+import { setNavSectionOpen } from "./js/nav-access.js";
 import {
   exportActivityTable, exportActivityGroupsTable, exportActivityRubricTable,
   openActivityRubricReport
@@ -1077,6 +1078,10 @@ document.querySelector("#daily-csv-file").addEventListener("change", event => {
 });
 
 document.querySelectorAll(".nav-link").forEach(button => button.addEventListener("click", () => setView(button.dataset.view)));
+document.querySelectorAll(".nav-section-toggle").forEach(button => button.addEventListener("click", () => {
+  const section = button.closest("[data-nav-section]");
+  setNavSectionOpen(section.dataset.navSection, button.getAttribute("aria-expanded") !== "true");
+}));
 document.querySelector(".brand").addEventListener("click", event => {
   event.preventDefault();
   setView("overview");

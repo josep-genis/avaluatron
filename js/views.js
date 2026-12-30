@@ -31,6 +31,7 @@ import {
   getEvaluationConfig, getEvaluationItems, getQuestionFormat, isQuestionBasedEvaluation
 } from "./assessment.js";
 import { institutionMarkup } from "./institution-view.js";
+import { applySidebarNav, canSeeNavView, guardNavView } from "./nav-access.js";
 
 const content = document.querySelector("#app-content");
 let activityTableResizeObserver;
@@ -227,7 +228,7 @@ function studentSortOptions(selected) {
 }
 
 function setView(view) {
-  state.currentView = view;
+  state.currentView = guardNavView(view);
   state.selectedActivityId = null;
   state.selectedOfferingId = null;
   state.selectedStudentId = null;
@@ -256,7 +257,9 @@ function updateSidebarProfile() {
 }
 
 function render() {
+  if (state.currentView !== "teacher-profile" && !canSeeNavView(state.currentView)) state.currentView = "overview";
   updateSidebarProfile();
+  applySidebarNav();
   if (state.currentView === "overview") renderOverview();
   if (state.currentView === "students" || state.currentView === "institution-students") {
     if (!state.selectedStudentId) renderStudents();

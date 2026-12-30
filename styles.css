@@ -81,18 +81,23 @@ button { cursor: pointer; }
   border-right: 1px solid var(--line);
   overflow-y: auto;
 }
-.brand { display: flex; align-items: center; gap: 10px; padding: 0 10px; color: var(--ink); text-decoration: none; }
+.brand { display: flex; align-items: center; gap: 10px; padding: 0 10px; color: var(--ink); text-decoration: none; border-radius: 9px; }
+.brand:hover .brand-name, .brand[aria-current="page"] .brand-name { color: var(--green-dark); }
+.brand:focus-visible { outline: 2px solid var(--accent-ring); outline-offset: 3px; }
 .brand-mark { display: grid; width: 35px; height: 35px; place-items: center; border-radius: 12px 12px 12px 4px; background: var(--green); color: var(--on-accent); font: 800 32px var(--sans-font); }
 .brand-name { font: 800 21px var(--sans-font); letter-spacing: -1px; }
 .brand-dot { color: var(--yellow); }
 .school-label { margin: 48px 10px 12px; color: var(--muted); font-size: 14px; font-weight: 700; letter-spacing: 1.2px; }
-.main-nav { display: grid; gap: 5px; margin-top: 28px; }
-.nav-section { display: grid; gap: 2px; margin-top: 14px; }
-.nav-section-label { margin: 0 10px 4px; color: var(--muted); font-size: 12px; font-weight: 700; letter-spacing: 1.1px; text-transform: uppercase; }
-button.nav-section-label { width: 100%; padding: 6px 10px; border: 0; border-radius: 9px; background: transparent; text-align: left; }
-button.nav-section-label:hover, button.nav-section-label.active { color: var(--green-dark); background: var(--green-light); }
-button.nav-section-label:focus-visible { outline: 2px solid var(--accent-ring); outline-offset: 2px; }
-.nav-sublink { padding-left: 16px; }
+.main-nav { display: grid; gap: 8px; margin-top: 28px; }
+.nav-section { display: grid; gap: 2px; }
+.nav-section[hidden], .nav-link[hidden], .nav-section-items[hidden] { display: none; }
+.nav-section-toggle { display: flex; width: 100%; align-items: center; gap: 13px; padding: 9px 12px; border: 0; border-radius: 9px; background: transparent; color: var(--ink); font-size: 14px; font-weight: 700; text-align: left; }
+.nav-section-toggle:hover, .nav-section.has-active > .nav-section-toggle { background: var(--surface-muted); color: var(--green-dark); }
+.nav-section-toggle:focus-visible { outline: 2px solid var(--accent-ring); outline-offset: 2px; }
+.nav-section-chevron { margin-left: auto; color: var(--muted); font-size: 18px; }
+.nav-section-toggle[aria-expanded="false"] .nav-section-chevron { transform: rotate(180deg); }
+.nav-section-items { display: grid; gap: 2px; margin: 2px 0 2px 22px; padding-left: 8px; border-left: 1px solid var(--line-strong); }
+.nav-sublink { padding-left: 10px; font-weight: 500; }
 .nav-link { display: flex; width: 100%; align-items: center; gap: 13px; padding: 9px 12px; border: 0; border-radius: 9px; background: transparent; color: var(--text-2); font-size: 14px; text-align: left; transition: background .16s, color .16s; }
 .nav-link:hover { background: var(--surface-muted); color: var(--green-dark); }
 .nav-link.active { background: var(--green-light); color: var(--green-dark); font-weight: 700; }
@@ -812,19 +817,19 @@ h1 { margin-bottom: 7px; font: 700 30px var(--sans-font); letter-spacing: -.8px;
 }
 @media (max-width: 760px) {
   .daily-podium { grid-template-columns: 1fr; }
-  .sidebar { position: static; width: 100%; height: auto; padding: 12px 15px 0; border-right: 0; border-bottom: 1px solid var(--line); }
-  .brand { padding: 0 3px; }
+  .sidebar { position: static; display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "brand profile" "nav nav"; align-items: center; width: 100%; height: auto; padding: 12px 15px 0; border-right: 0; border-bottom: 1px solid var(--line); }
+  .brand { grid-area: brand; padding: 0 3px; }
   .brand-mark { width: 30px; height: 30px; font-size: 26px; }
   .brand-name { font-size: 24px; }
-  .school-label, p.nav-section-label { display: none; }
-  .nav-section { display: contents; }
-  .nav-sublink { padding-left: 9px; }
-  .sidebar-bottom { margin-top: 0; padding: 8px 4px; }
-  .teacher-avatar { width: 28px; height: 28px; font-size: 16px; }
-  .profile-copy strong { font-size: 14px; }
-  .profile-copy small { font-size: 12px; }
-  .main-nav { display: flex; gap: 2px; margin-top: 12px; overflow-x: auto; }
+  .sidebar-bottom { grid-area: profile; width: auto; margin: 0; padding: 0; border: 0; }
+  .profile-copy, .profile-settings-icon { display: none; }
+  .teacher-avatar { width: 32px; height: 32px; font-size: 14px; }
+  .profile-button.active .teacher-avatar { outline: 2px solid var(--accent-ring); outline-offset: 2px; }
+  .main-nav { grid-area: nav; display: flex; gap: 2px; margin-top: 12px; overflow-x: auto; }
+  .nav-section-toggle { display: none; }
+  .nav-section:not([hidden]), .nav-section-items, .nav-section-items[hidden] { display: contents; }
   .nav-link { width: auto; flex: 0 0 auto; gap: 7px; padding: 9px; font-size: 14px; white-space: nowrap; }
+  .nav-sublink { padding-left: 9px; }
   .nav-icon { width: auto; font-size: 18px; }
   .main-area { margin-left: 0; }
   .topbar { position: static; min-height: 55px; flex-wrap: wrap; gap: 0; padding: 8px 15px; }

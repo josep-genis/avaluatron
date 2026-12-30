@@ -13,28 +13,39 @@
   <body>
     <div class="app-shell">
       <aside class="sidebar">
-        <a class="brand" href="#" aria-label="Avaluatró, inici">
+        <a class="brand" href="#" aria-label="Avaluatró, resum">
           <span class="brand-mark">a.</span>
           <span class="brand-name">avaluatró<span class="brand-dot">.</span></span>
         </a>
         <nav class="main-nav" aria-label="Navegació principal">
-          <button class="nav-link active" data-view="overview"><i class="nav-icon iconoir-home" aria-hidden="true"></i> Resum</button>
-          <div class="nav-section" role="group" aria-labelledby="nav-professor">
-            <p class="nav-section-label" id="nav-professor">Professor</p>
-            <button class="nav-link nav-sublink" data-view="students"><i class="nav-icon iconoir-group" aria-hidden="true"></i> Alumnes</button>
-            <button class="nav-link nav-sublink" data-view="subjects"><i class="nav-icon iconoir-book-stack" aria-hidden="true"></i> Assignatures</button>
-            <button class="nav-link nav-sublink" data-view="activities"><i class="nav-icon iconoir-list-select" aria-hidden="true"></i> Activitats i proves</button>
-            <button class="nav-link nav-sublink" data-view="daily-followup"><i class="nav-icon iconoir-calendar" aria-hidden="true"></i> Seguiment diari</button>
-            <button class="nav-link nav-sublink" data-view="competencies"><i class="nav-icon iconoir-brain" aria-hidden="true"></i> Competències</button>
+          <div class="nav-section" data-nav-section="professor" role="group" aria-labelledby="nav-professor">
+            <button class="nav-section-toggle" id="nav-professor" type="button" aria-expanded="true" aria-controls="nav-professor-items">
+              <i class="nav-icon iconoir-graduation-cap" aria-hidden="true"></i>
+              <span>Professor</span>
+              <i class="nav-section-chevron iconoir-nav-arrow-up" aria-hidden="true"></i>
+            </button>
+            <div class="nav-section-items" id="nav-professor-items">
+              <button class="nav-link nav-sublink" data-view="students"><i class="nav-icon iconoir-group" aria-hidden="true"></i> Alumnes</button>
+              <button class="nav-link nav-sublink" data-view="subjects"><i class="nav-icon iconoir-book-stack" aria-hidden="true"></i> Assignatures</button>
+              <button class="nav-link nav-sublink" data-view="activities"><i class="nav-icon iconoir-list-select" aria-hidden="true"></i> Activitats i proves</button>
+              <button class="nav-link nav-sublink" data-view="daily-followup"><i class="nav-icon iconoir-calendar" aria-hidden="true"></i> Seguiment diari</button>
+              <button class="nav-link nav-sublink" data-view="competencies"><i class="nav-icon iconoir-brain" aria-hidden="true"></i> Competències</button>
+            </div>
           </div>
-          <div class="nav-section" role="group" aria-labelledby="nav-centre">
-            <button class="nav-link nav-section-label" id="nav-centre" data-view="institution" type="button">Centre</button>
-            <button class="nav-link nav-sublink" data-view="institution-students"><i class="nav-icon iconoir-community" aria-hidden="true"></i> Alumnat</button>
-            <button class="nav-link nav-sublink" data-view="groups"><i class="nav-icon iconoir-view-grid" aria-hidden="true"></i> Grups classe</button>
-            <button class="nav-link nav-sublink" data-view="institution-members"><i class="nav-icon iconoir-user" aria-hidden="true"></i> Membres</button>
-            <button class="nav-link nav-sublink" data-view="institution-invitations"><i class="nav-icon iconoir-mail" aria-hidden="true"></i> Invitacions</button>
-            <button class="nav-link nav-sublink" data-view="institution-permissions"><i class="nav-icon iconoir-lock" aria-hidden="true"></i> Permisos</button>
-            <button class="nav-link nav-sublink" data-view="institution-privacy"><i class="nav-icon iconoir-shield-check" aria-hidden="true"></i> Privacitat</button>
+          <div class="nav-section" data-nav-section="centre" role="group" aria-labelledby="nav-centre">
+            <button class="nav-section-toggle" id="nav-centre" type="button" aria-expanded="true" aria-controls="nav-centre-items">
+              <i class="nav-icon iconoir-community" aria-hidden="true"></i>
+              <span>Centre</span>
+              <i class="nav-section-chevron iconoir-nav-arrow-up" aria-hidden="true"></i>
+            </button>
+            <div class="nav-section-items" id="nav-centre-items">
+              <button class="nav-link nav-sublink" data-view="institution-students"><i class="nav-icon iconoir-community" aria-hidden="true"></i> Alumnat</button>
+              <button class="nav-link nav-sublink" data-view="groups"><i class="nav-icon iconoir-view-grid" aria-hidden="true"></i> Grups classe</button>
+              <button class="nav-link nav-sublink" data-view="institution-members"><i class="nav-icon iconoir-user" aria-hidden="true"></i> Membres</button>
+              <button class="nav-link nav-sublink" data-view="institution-invitations"><i class="nav-icon iconoir-mail" aria-hidden="true"></i> Invitacions</button>
+              <button class="nav-link nav-sublink" data-view="institution-permissions"><i class="nav-icon iconoir-lock" aria-hidden="true"></i> Permisos</button>
+              <button class="nav-link nav-sublink" data-view="institution-privacy"><i class="nav-icon iconoir-shield-check" aria-hidden="true"></i> Privacitat</button>
+            </div>
           </div>
         </nav>
         <button class="sidebar-bottom profile-button" id="teacher-profile-button" type="button" aria-label="Perfil docent">
