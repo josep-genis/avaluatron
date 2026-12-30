@@ -40,7 +40,7 @@ import {
 } from "./js/institution-access.js";
 import { setNavSectionOpen } from "./js/nav-access.js";
 import { devAccessEnabled } from "./js/dev-access.js";
-import { centreError, createCentre } from "./js/centre.js";
+import { centreError, createCentre, invitationError, redeemCentreInvitation, sendCentreInvitation } from "./js/centre.js";
 import {
   exportActivityTable, exportActivityGroupsTable, exportActivityRubricTable,
   openActivityRubricReport
@@ -1484,6 +1484,11 @@ document.addEventListener("click", event => {
     window.scrollTo(0, 0);
     return;
   }
+  const redeemButton = event.target.closest("[data-redeem-invitation]");
+  if (redeemButton) {
+    redeemInvitation(redeemButton.dataset.redeemInvitation);
+    return;
+  }
   const deleteCompetencyButton = event.target.closest("[data-delete-competency]");
   if (deleteCompetencyButton) deleteCompetency(deleteCompetencyButton.dataset.deleteCompetency);
   const editCompetencyButton = event.target.closest("[data-edit-competency]");
@@ -1862,10 +1867,48 @@ content.addEventListener("submit", event => {
     createCentreFromForm(event.target);
     return;
   }
+  if (event.target.id === "centre-invitation-form") {
+    event.preventDefault();
+    sendInvitationFromForm(event.target);
+    return;
+  }
   if (event.target.id !== "compliance-form") return;
   event.preventDefault();
   saveComplianceForm(new FormData(event.target));
 });
+
+async function redeemInvitation(invitationId) {
+  const client = cloud?.getClient?.();
+  if (!client) {
+    showToast("Cal iniciar sessió per acceptar la invitació.", true);
+    return;
+  }
+  try {
+    await redeemCentreInvitation(client, invitationId);
+    showToast("Invitació acceptada. Ja formes part del centre.");
+    render();
+  } catch (error) {
+    showToast(invitationError(error), true);
+  }
+}
+
+async function sendInvitationFromForm(form) {
+  const client = cloud?.getClient?.();
+  if (!client) {
+    showToast("Cal iniciar sessió per enviar la invitació.", true);
+    return;
+  }
+  const button = form.querySelector("button[type='submit']");
+  button.disabled = true;
+  try {
+    await sendCentreInvitation(client, form.institutionId.value, form.email.value, form.role.value);
+    showToast("Invitació desada. La persona l'ha d'acceptar en entrar amb aquest correu.");
+    render();
+  } catch (error) {
+    showToast(error?.code ? invitationError(error) : (error.message || invitationError(error)), true);
+    button.disabled = false;
+  }
+}
 
 async function createCentreFromForm(form) {
   const client = cloud?.getClient?.();

@@ -32,7 +32,7 @@ import {
 } from "./assessment.js";
 import { administrationMarkup, institutionMarkup } from "./institution-view.js";
 import { devAccessEnabled } from "./dev-access.js";
-import { centreError, loadMyCentres } from "./centre.js";
+import { centreError, invitationError, loadCentreInvitations, loadMyCentres, loadMyPendingInvitations } from "./centre.js";
 import { applySidebarNav, canSeeNavView, guardNavView } from "./nav-access.js";
 
 const content = document.querySelector("#app-content");
@@ -326,9 +326,83 @@ function render() {
   if (state.currentView === "administration-competencies") renderAdministrationCompetencies();
   if (state.currentView.startsWith("institution") && state.currentView !== "institution-students") {
     content.innerHTML = institutionMarkup(state.currentView, data);
+    if (state.currentView === "institution-invitations") fillInvitationsPanel();
   }
-  if (state.currentView === "teacher-profile") renderTeacherProfile();
+  if (state.currentView === "teacher-profile") {
+    renderTeacherProfile();
+    fillPendingInvitations();
+  }
   setupCollapsibleSections();
+}
+
+function invitationRoleName(role) {
+  return { school_admin: "Administració", teacher: "Professorat", student: "Alumnat", parent: "Família" }[role] || role;
+}
+
+function invitationDate(value) {
+  if (!value) return "";
+  return new Intl.DateTimeFormat("ca-ES", { day: "numeric", month: "short", year: "numeric" }).format(new Date(value));
+}
+
+async function fillInvitationsPanel() {
+  const panel = document.querySelector("#centre-invitations");
+  if (!panel) return;
+  if (!centreClient) {
+    panel.innerHTML = `<p class="field-hint">Inicia sessió amb el compte d'administració del centre per veure i enviar invitacions.</p>`;
+    return;
+  }
+  try {
+    const centres = (await loadMyCentres(centreClient)).filter(centre => centre.role === "school_admin");
+    if (!document.querySelector("#centre-invitations")) return;
+    if (!centres.length) {
+      panel.innerHTML = `<p class="field-hint">Aquest compte no és l'administració de cap centre, així que no pot enviar invitacions.</p>`;
+      return;
+    }
+    const selectedId = state.invitationCentreId && centres.some(item => item.id === state.invitationCentreId)
+      ? state.invitationCentreId
+      : centres[0].id;
+    const centre = centres.find(item => item.id === selectedId);
+    const invitations = await loadCentreInvitations(centreClient, centre.id);
+    if (!document.querySelector("#centre-invitations")) return;
+    const centreField = centres.length > 1
+      ? `<div class="field"><label for="invitation-centre">Centre</label><select id="invitation-centre" name="institutionId">${centres.map(item => `<option value="${escapeHtml(item.id)}" ${item.id === centre.id ? "selected" : ""}>${escapeHtml(item.name)}</option>`).join("")}</select></div>`
+      : `<input type="hidden" name="institutionId" value="${escapeHtml(centre.id)}">`;
+    const rows = invitations.length
+      ? `<div class="permission-table-wrap"><table class="permission-table"><thead><tr><th scope="col">Correu</th><th scope="col">Rol</th><th scope="col">Caduca</th></tr></thead><tbody>${invitations.map(invitation =>
+        `<tr><th scope="row">${escapeHtml(invitation.email)}</th><td>${escapeHtml(invitationRoleName(invitation.role))}</td><td>${escapeHtml(invitationDate(invitation.expires_at))}</td></tr>`
+      ).join("")}</tbody></table></div>`
+      : `<div class="empty-state"><strong>No hi ha invitacions pendents</strong>Envia la primera invitació amb el correu i el rol.</div>`;
+    panel.innerHTML = `<div class="panel-heading"><div><h2 class="section-title">${escapeHtml(centre.name)}</h2><span class="section-caption">Codi ${escapeHtml(centre.code)}</span></div></div>
+      <form id="centre-invitation-form" class="form-grid">
+        ${centreField}
+        <div class="field"><label for="invitation-email">Correu</label><input id="invitation-email" name="email" type="email" required maxlength="200"></div>
+        <div class="field"><label for="invitation-role">Rol</label><select id="invitation-role" name="role"><option value="teacher">Professorat</option><option value="student">Alumnat</option><option value="parent">Família</option><option value="school_admin">Administració</option></select></div>
+        <div class="form-actions"><span class="field-hint">La invitació no envia cap correu. La persona ha d'entrar amb aquest compte i acceptar-la al perfil.</span><button class="button button-primary" type="submit">Envia la invitació</button></div>
+      </form>
+      ${rows}`;
+    document.querySelector("#invitation-centre")?.addEventListener("change", event => {
+      state.invitationCentreId = event.target.value;
+      fillInvitationsPanel();
+    });
+  } catch (error) {
+    if (!document.querySelector("#centre-invitations")) return;
+    panel.innerHTML = `<p class="field-hint">${escapeHtml(invitationError(error))}</p>`;
+  }
+}
+
+async function fillPendingInvitations() {
+  if (!centreClient || document.querySelector("#pending-invitations")) return;
+  const profile = document.querySelector(".teacher-profile-card");
+  if (!profile) return;
+  try {
+    const invitations = await loadMyPendingInvitations(centreClient);
+    if (!invitations.length || document.querySelector("#pending-invitations")) return;
+    profile.insertAdjacentHTML("afterend", `<section class="panel" id="pending-invitations"><div class="panel-heading"><div><h2 class="section-title">Invitacions pendents</h2><span class="section-caption">Accepta-les per entrar al centre amb el rol convidat.</span></div></div>${invitations.map(invitation =>
+      `<p><strong>${escapeHtml(invitation.institution_name)}</strong> · ${escapeHtml(invitationRoleName(invitation.role))} · caduca el ${escapeHtml(invitationDate(invitation.expires_at))} <button class="button" type="button" data-redeem-invitation="${escapeHtml(invitation.id)}">Accepta la invitació</button></p>`
+    ).join("")}</section>`);
+  } catch {
+    // The pending list stays hidden until the server function is available.
+  }
 }
 
 function renderTeacherProfile() {

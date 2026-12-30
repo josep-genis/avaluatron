@@ -58,8 +58,8 @@ export function administrationMarkup() {
 }
 
 function invitationsMarkup() {
-  return `${heading("CENTRE", "Invitacions", "Les invitacions es desen al centre i caduquen al cap de set dies.")}
-    <div class="empty-state"><strong>Les invitacions del núvol no es poden consultar</strong>El client institucional està desactivat en aquest navegador. Quan es connecti, aquí podràs convidar un rol i seguir les invitacions pendents.</div>`;
+  return `${heading("CENTRE", "Invitacions", "Les invitacions caduquen al cap de set dies. La persona les accepta en entrar amb el mateix correu.")}
+    <section class="panel" id="centre-invitations"><p class="field-hint">Carregant les invitacions…</p></section>`;
 }
 
 function permissionCell(access, roleId, resourceId) {
