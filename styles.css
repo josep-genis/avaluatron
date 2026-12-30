@@ -79,13 +79,20 @@ button { cursor: pointer; }
   padding: 29px 17px 18px;
   background: var(--surface);
   border-right: 1px solid var(--line);
+  overflow-y: auto;
 }
 .brand { display: flex; align-items: center; gap: 10px; padding: 0 10px; color: var(--ink); text-decoration: none; }
 .brand-mark { display: grid; width: 35px; height: 35px; place-items: center; border-radius: 12px 12px 12px 4px; background: var(--green); color: var(--on-accent); font: 800 32px var(--sans-font); }
 .brand-name { font: 800 21px var(--sans-font); letter-spacing: -1px; }
 .brand-dot { color: var(--yellow); }
 .school-label { margin: 48px 10px 12px; color: var(--muted); font-size: 14px; font-weight: 700; letter-spacing: 1.2px; }
-.main-nav { display: grid; gap: 5px; }
+.main-nav { display: grid; gap: 5px; margin-top: 28px; }
+.nav-section { display: grid; gap: 2px; margin-top: 14px; }
+.nav-section-label { margin: 0 10px 4px; color: var(--muted); font-size: 12px; font-weight: 700; letter-spacing: 1.1px; text-transform: uppercase; }
+button.nav-section-label { width: 100%; padding: 6px 10px; border: 0; border-radius: 9px; background: transparent; text-align: left; }
+button.nav-section-label:hover, button.nav-section-label.active { color: var(--green-dark); background: var(--green-light); }
+button.nav-section-label:focus-visible { outline: 2px solid var(--accent-ring); outline-offset: 2px; }
+.nav-sublink { padding-left: 16px; }
 .nav-link { display: flex; width: 100%; align-items: center; gap: 13px; padding: 9px 12px; border: 0; border-radius: 9px; background: transparent; color: var(--text-2); font-size: 14px; text-align: left; transition: background .16s, color .16s; }
 .nav-link:hover { background: var(--surface-muted); color: var(--green-dark); }
 .nav-link.active { background: var(--green-light); color: var(--green-dark); font-weight: 700; }
@@ -809,7 +816,9 @@ h1 { margin-bottom: 7px; font: 700 30px var(--sans-font); letter-spacing: -.8px;
   .brand { padding: 0 3px; }
   .brand-mark { width: 30px; height: 30px; font-size: 26px; }
   .brand-name { font-size: 24px; }
-  .school-label { display: none; }
+  .school-label, p.nav-section-label { display: none; }
+  .nav-section { display: contents; }
+  .nav-sublink { padding-left: 9px; }
   .sidebar-bottom { margin-top: 0; padding: 8px 4px; }
   .teacher-avatar { width: 28px; height: 28px; font-size: 16px; }
   .profile-copy strong { font-size: 14px; }

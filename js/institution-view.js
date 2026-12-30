@@ -10,6 +10,7 @@ function heading(eyebrow, title, subtitle, action = "") {
 
 function centreCards() {
   const cards = [
+    ["institution-students", "community", "Alumnat", "Consulta tots els perfils i afegeix alumnes nous."],
     ["institution-members", "group", "Membres", "Docents d'assignatura i tutors de grup d'aquest espai."],
     ["institution-invitations", "mail", "Invitacions", "Convida professorat, alumnat i famílies al centre."],
     ["institution-permissions", "lock", "Permisos", "Decideix què pot llegir i escriure cada rol."],

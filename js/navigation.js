@@ -4,7 +4,7 @@ const labels = {
   overview: "Resum", students: "Alumnes", groups: "Grups classe",
   subjects: "Assignatures", activities: "Activitats i proves",
   "daily-followup": "Seguiment diari", competencies: "Competències",
-  institution: "Centre",
+  institution: "Centre", "institution-students": "Alumnat",
   "institution-members": "Membres", "institution-invitations": "Invitacions",
   "institution-permissions": "Permisos", "institution-privacy": "Privacitat",
   "teacher-profile": "Perfil docent"
@@ -30,7 +30,7 @@ function topLevel(view, route) {
 
 function routeKey(route) {
   const { currentView: view } = route;
-  if (view === "students") return JSON.stringify([view, route.selectedStudentId, route.selectedStudentSubjectId, route.selectedStudentLevelId]);
+  if (view === "students" || view === "institution-students") return JSON.stringify([view, route.selectedStudentId, route.selectedStudentSubjectId, route.selectedStudentLevelId]);
   if (view === "subjects") return JSON.stringify([view, route.selectedSubjectId, route.selectedLevelId, route.selectedSequence]);
   if (view === "competencies") return JSON.stringify([view, route.selectedCompetencyId]);
   if (view === "activities" || view === "activity-rubric" || view === "activity-report") {
@@ -52,6 +52,7 @@ function getCrumbs(route) {
   const competency = data.competencies.find(item => item.id === route.selectedCompetencyId);
 
   const addSubjects = () => {
+    add("Professor", topLevel("subjects", route));
     add(labels.subjects, topLevel("subjects", route));
     if (!subject) return;
     const subjectRoute = { ...topLevel("subjects", route), selectedSubjectId: subject.id };
@@ -64,9 +65,14 @@ function getCrumbs(route) {
     }
   };
   const addStudents = () => {
-    add(labels.students, topLevel("students", route));
+    const listView = route.currentView === "institution-students" || route.activityReportReturnView === "institution-students"
+      ? "institution-students"
+      : "students";
+    if (listView === "institution-students") add(labels.institution, topLevel("institution", route));
+    else add("Professor", topLevel("students", route));
+    add(labels[listView], topLevel(listView, route));
     if (!student) return;
-    const studentRoute = { ...topLevel("students", route), selectedStudentId: student.id };
+    const studentRoute = { ...topLevel(listView, route), selectedStudentId: student.id };
     add(`${student.firstName} ${student.lastName}`.trim(), studentRoute);
     const studentSubject = data.subjects.find(item => item.id === route.selectedStudentSubjectId);
     const studentLevel = studentSubject?.levels.find(item => item.id === route.selectedStudentLevelId);
@@ -79,24 +85,29 @@ function getCrumbs(route) {
   };
   const addActivity = () => {
     if (route.activityReturnToSequence && subject && level) addSubjects();
-    else add(labels.activities, topLevel("activities", route));
+    else {
+      add("Professor", topLevel("activities", route));
+      add(labels.activities, topLevel("activities", route));
+    }
     if (activity) add(activity.title, { ...route, currentView: "activities", selectedStudentId: null, activityReportReturnView: null });
   };
 
   if (route.currentView === "overview") return crumbs;
   if (route.currentView === "subjects") addSubjects();
-  else if (route.currentView === "students") addStudents();
+  else if (route.currentView === "students" || route.currentView === "institution-students") addStudents();
   else if (route.currentView === "activities" || route.currentView === "activity-rubric") {
     addActivity();
     if (route.currentView === "activity-rubric") add("Editor", route);
   } else if (route.currentView === "activity-report") {
-    if (route.activityReportReturnView === "students") addStudents();
+    if (route.activityReportReturnView === "students" || route.activityReportReturnView === "institution-students") addStudents();
     else addActivity();
     add(`Informe · ${route.activityReportReturnView === "students" ? activity?.title || "Activitat" : student ? `${student.firstName} ${student.lastName}`.trim() : "Alumne"}`, route);
-  } else if (route.currentView.startsWith("institution")) {
+  } else if (route.currentView.startsWith("institution") || route.currentView === "groups") {
     add(labels.institution, topLevel("institution", route));
-    if (route.currentView !== "institution") add(labels[route.currentView], route);
+    if (route.currentView === "groups") add(labels.groups, topLevel("groups", route));
+    else if (route.currentView !== "institution") add(labels[route.currentView], route);
   } else {
+    add("Professor", topLevel(route.currentView, route));
     add(labels[route.currentView] || labels.overview, topLevel(route.currentView, route));
     if (route.currentView === "competencies" && competency) add(competency.name, route);
   }
@@ -108,7 +119,7 @@ function updateNavigation() {
   const activeView = route.currentView === "activity-report"
     ? route.activityReportReturnView || "activities"
     : route.currentView === "activity-rubric" ? "activities"
-    : route.currentView.startsWith("institution") ? "institution" : route.currentView;
+    : route.currentView;
   document.querySelectorAll(".nav-link").forEach(button => button.classList.toggle("active", button.dataset.view === activeView));
   document.querySelector("#teacher-profile-button").classList.toggle("active", activeView === "teacher-profile");
   const crumbs = getCrumbs(route);

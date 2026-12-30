@@ -7,7 +7,7 @@ import {
   DAILY_FOLLOWUP_CRITERIA, STUDENT_ADAPTATIONS, getActivityOffers, getStudentEvaluationDescriptor,
   getCurrentAcademicYear, getLevelOffers, getOfferingStudents, getSequenceActivities, getSequenceItems, isLectureItem, getStudentEnrollment,
   canTeacherEditSubjectRubric, canTeacherGradeEvidence, canSeeStudent, canSeeSubject, canSeeClassGroup,
-  canEditSubjectRecords, hasLimitedAccess, getSituationTrimester, getSequenceTotalHours, getSequenceItemsHours, isSequenceOverrideItem,
+  canEditSubjectRecords, hasLimitedAccess, isTeacherStudent, getSituationTrimester, getSequenceTotalHours, getSequenceItemsHours, isSequenceOverrideItem,
   getSubjectDurationLabel, isValidSubjectSequenceHours
 } from "./data.js";
 import {
@@ -239,9 +239,8 @@ function setView(view) {
   state.selectedCompetencyId = null;
   state.selectedSequence = false;
   state.activityReturnToSequence = false;
-  const navView = view.startsWith("institution") ? "institution" : view;
-  document.querySelectorAll(".nav-link").forEach(button => button.classList.toggle("active", button.dataset.view === navView));
-  const labels = { overview: "Resum", students: "Alumnes", groups: "Grups classe", subjects: "Assignatures", activities: "Activitats i proves", "daily-followup": "Seguiment diari", competencies: "Competències", institution: "Centre", "institution-members": "Membres", "institution-invitations": "Invitacions", "institution-permissions": "Permisos", "institution-privacy": "Privacitat", "teacher-profile": "Perfil docent" };
+  document.querySelectorAll(".nav-link").forEach(button => button.classList.toggle("active", button.dataset.view === view));
+  const labels = { overview: "Resum", students: "Alumnes", groups: "Grups classe", subjects: "Assignatures", activities: "Activitats i proves", "daily-followup": "Seguiment diari", competencies: "Competències", institution: "Centre", "institution-students": "Alumnat", "institution-members": "Membres", "institution-invitations": "Invitacions", "institution-permissions": "Permisos", "institution-privacy": "Privacitat", "teacher-profile": "Perfil docent" };
   document.querySelector("#current-section").textContent = labels[view] || "Resum";
   render();
 }
@@ -259,7 +258,7 @@ function updateSidebarProfile() {
 function render() {
   updateSidebarProfile();
   if (state.currentView === "overview") renderOverview();
-  if (state.currentView === "students") {
+  if (state.currentView === "students" || state.currentView === "institution-students") {
     if (!state.selectedStudentId) renderStudents();
     else if (state.selectedStudentSubjectId && state.selectedStudentLevelId) renderStudentSubjectReport();
     else renderStudentDetail();
@@ -276,7 +275,9 @@ function render() {
   if (state.currentView === "activity-report") renderActivityStudentReport();
   if (state.currentView === "daily-followup") renderDailyFollowup();
   if (state.currentView === "competencies") renderCompetencies();
-  if (state.currentView.startsWith("institution")) content.innerHTML = institutionMarkup(state.currentView, data);
+  if (state.currentView.startsWith("institution") && state.currentView !== "institution-students") {
+    content.innerHTML = institutionMarkup(state.currentView, data);
+  }
   if (state.currentView === "teacher-profile") renderTeacherProfile();
   setupCollapsibleSections();
 }
@@ -671,10 +672,19 @@ function emptyState(title, text, action, actionLabel) {
   return `<div class="empty-state"><strong>${title}</strong>${text}<br><button class="button" type="button" data-action="${action}">${icon("plus")} ${actionLabel}</button></div>`;
 }
 
+function centreStudentList() {
+  return state.currentView === "institution-students";
+}
+
+function canOpenStudent(studentId) {
+  return centreStudentList() || isTeacherStudent(data, studentId, state.accountId);
+}
+
 function renderStudents() {
-  const limited = hasLimitedAccess(data, state.accountId);
+  const centre = centreStudentList();
+  const limited = !centre && hasLimitedAccess(data, state.accountId);
   const filtered = data.students.filter(student => {
-    if (!canSeeStudent(data, student.id, state.accountId)) return false;
+    if (centre ? false : !isTeacherStudent(data, student.id, state.accountId)) return false;
     const matchesQuery = `${studentDisplayName(student)} ${getStudentGroupLabel(student)}`.toLocaleLowerCase("ca").includes(state.studentQuery.toLocaleLowerCase("ca"));
     const matchesClass = !state.selectedClassGroupId || student.classGroupId === state.selectedClassGroupId;
     const matchesSubgroup = !state.selectedSubgroupId || student.subgroupId === state.selectedSubgroupId;
@@ -691,15 +701,18 @@ function renderStudents() {
   const adaptationFilter = supportDataAuthorised()
     ? `<select class="search-input group-filter" id="student-adaptation-filter" aria-label="Filtra per adaptació"><option value="">Totes les adaptacions</option>${Object.entries(STUDENT_ADAPTATIONS).map(([key, label]) => `<option value="${key}" ${state.studentAdaptationFilter === key ? "selected" : ""}>${label}</option>`).join("")}</select>`
     : "";
-  const action = limited ? "" : `<button class="button" type="button" data-action="import-students-csv" title="Columnes: nom, cognom, grup classe, desdoblament (opcional)">${icon("upload")} Importa CSV</button><button class="button button-primary" type="button" data-action="create-student">${icon("plus")} Afegeix alumne</button>`;
+  const action = centre ? `<button class="button" type="button" data-action="import-students-csv" title="Columnes: nom, cognom, grup classe, desdoblament (opcional)">${icon("upload")} Importa CSV</button><button class="button button-primary" type="button" data-action="create-student">${icon("plus")} Afegeix alumne</button>` : "";
   const filters = `<div class="student-filters"><select class="search-input group-filter" id="class-group-filter" aria-label="Filtra per grup classe">${classGroupOptions(state.selectedClassGroupId)}</select>${subgroupFilter}${additionalGroupFilter}${adaptationFilter}<select class="search-input group-filter" id="student-sort" aria-label="Ordena alumnat">${studentSortOptions(state.studentSort)}</select><input class="search-input" id="student-search" type="search" placeholder="Cerca un alumne…" value="${escapeHtml(state.studentQuery)}" aria-label="Cerca un alumne"></div>`;
-  content.innerHTML = `${pageHeading("GRUP I SEGUIMENT", "Alumnes", "Consulta els perfils i el progrés competencial del teu grup.", action)}
+  const empty = filtered.length ? "" : centre
+    ? emptyState(data.students.length ? "No hi ha coincidències" : "Encara no hi ha alumnes", data.students.length ? "Prova una altra cerca." : "Afegeix el primer alumne del centre per començar.", "create-student", "Afegeix alumne")
+    : `<div class="empty-state"><strong>${data.students.length ? "No hi ha coincidències" : "Encara no tens alumnes"}</strong>${data.students.length ? "Prova una altra cerca." : "L'alumnat dels teus grups i assignatures apareixerà aquí. Els perfils es creen a Centre, Alumnat."}</div>`;
+  content.innerHTML = `${pageHeading(centre ? "CENTRE" : "PROFESSOR", centre ? "Alumnat" : "Alumnes", centre ? "Consulta tots els perfils de l'alumnat i afegeix-ne de nous." : "Consulta els teus alumnes i el seu progrés competencial.", action)}
     ${filters}
     ${filtered.length ? `<ul class="student-list">${filtered.map(student => {
       const average = getStudentCompetencyAverage(data, student.id);
       const evidenceCount = getStudentActivityCount(student.id);
-      return `<li class="student-list-item"><button class="student-list-open" type="button" data-open-student="${student.id}"><span class="student-list-identity"><strong>${escapeHtml(studentDisplayName(student))}</strong><span>${escapeHtml(getStudentGroupLabel(student))} · ${evidenceCount} ${evidenceCount === 1 ? "activitat" : "activitats"}</span><span class="student-adaptation-badges">${studentAdaptationBadges(student)}</span></span><span class="student-list-grade"><span class="student-list-grade-label">Mitjana competencial</span>${gradeBadge(average)}</span></button>${limited ? "" : `<button class="text-button student-list-edit" type="button" data-edit-student="${student.id}">${icon("edit-pencil")} Edita alumne</button>`}</li>`;
-    }).join("")}</ul>` : emptyState(data.students.length ? "No hi ha coincidències" : "Encara no hi ha alumnes", data.students.length ? "Prova una altra cerca." : "Afegeix el teu primer alumne per començar.", "create-student", "Afegeix alumne")}`;
+      return `<li class="student-list-item"><button class="student-list-open" type="button" data-open-student="${student.id}"><span class="student-list-identity"><strong>${escapeHtml(studentDisplayName(student))}</strong><span>${escapeHtml(getStudentGroupLabel(student))} · ${evidenceCount} ${evidenceCount === 1 ? "activitat" : "activitats"}</span><span class="student-adaptation-badges">${studentAdaptationBadges(student)}</span></span><span class="student-list-grade"><span class="student-list-grade-label">Mitjana competencial</span>${gradeBadge(average)}</span></button>${centre ? `<button class="text-button student-list-edit" type="button" data-edit-student="${student.id}">${icon("edit-pencil")} Edita alumne</button>` : ""}</li>`;
+    }).join("")}</ul>` : empty}`;
   document.querySelector("#class-group-filter")?.addEventListener("change", event => {
     state.selectedClassGroupId = event.target.value;
     state.selectedSubgroupId = "";
@@ -733,9 +746,9 @@ function renderStudents() {
 
 function renderStudentDetail() {
   const student = data.students.find(item => item.id === state.selectedStudentId);
-  if (!student || !canSeeStudent(data, student.id, state.accountId)) { state.selectedStudentId = null; renderStudents(); return; }
+  if (!student || !canOpenStudent(student.id)) { state.selectedStudentId = null; renderStudents(); return; }
   const subjectLevels = data.subjects.flatMap(subject => subject.levels
-    .filter(level => canSeeSubject(data, subject.id, state.accountId) && getLevelOffers(data, level.id, subject.id).some(offer =>
+    .filter(level => (centreStudentList() || canSeeSubject(data, subject.id, state.accountId)) && getLevelOffers(data, level.id, subject.id).some(offer =>
       getOfferingStudents(data, offer).some(item => item.id === student.id)
     ))
     .map(level => {
@@ -804,8 +817,8 @@ function renderStudentDetail() {
     </span>
     <span class="student-subject-card-grade"><span>Mitjana transversal</span>${gradeBadgeWithSource(transversalAverage, combineGradeSources(ratedTransversals))}</span>
   </article>` : "";
-  content.innerHTML = `<button class="detail-back" type="button" data-back="students">${icon("arrow-left")} Torna als alumnes</button>
-    ${pageHeading("PERFIL D'ALUMNE", escapeHtml(studentDisplayName(student)), `${getStudentGroupLabel(student)} · Assignatures i nivells actuals${supportDataAuthorised() && student.adaptations?.length ? ` · ${student.adaptations.map(adaptation => STUDENT_ADAPTATIONS[adaptation]).join(", ")}` : ""}`, hasLimitedAccess(data, state.accountId) ? "" : `<button class="button" type="button" data-edit-student="${student.id}">${icon("edit-pencil")} Edita alumne</button>`)}
+  content.innerHTML = `<button class="detail-back" type="button" data-back="students">${icon("arrow-left")} ${centreStudentList() ? "Torna a l'alumnat" : "Torna als alumnes"}</button>
+    ${pageHeading("PERFIL D'ALUMNE", escapeHtml(studentDisplayName(student)), `${getStudentGroupLabel(student)} · Assignatures i nivells actuals${supportDataAuthorised() && student.adaptations?.length ? ` · ${student.adaptations.map(adaptation => STUDENT_ADAPTATIONS[adaptation]).join(", ")}` : ""}`, centreStudentList() ? `<button class="button" type="button" data-edit-student="${student.id}">${icon("edit-pencil")} Edita alumne</button>` : "")}
     <section class="panel"><div class="panel-heading"><div><h2 class="section-title">Assignatures i competències</h2><span class="section-caption">Les mitjanes d'assignatura inclouen les competències específiques; les transversals s'agreguen entre les assignatures cursades.</span></div><span class="badge">${subjectLevels.length + (transversalCard ? 1 : 0)} ${(subjectLevels.length + (transversalCard ? 1 : 0)) === 1 ? "element" : "elements"}</span></div>
       ${levelCards || transversalCard ? `<div class="student-subject-list">${levelCards}${transversalCard}</div>` : emptyState("Cap nivell assignat", "Aquest alumne encara no té cap assignatura vinculada al seu grup classe.")}</section>`;
 }
@@ -814,7 +827,7 @@ function renderStudentSubjectReport() {
   const student = data.students.find(item => item.id === state.selectedStudentId);
   const subject = data.subjects.find(item => item.id === state.selectedStudentSubjectId);
   const level = subject?.levels.find(item => item.id === state.selectedStudentLevelId);
-  if (!student || !canSeeStudent(data, student.id, state.accountId) || !subject || !canSeeSubject(data, subject.id, state.accountId) || !level || !getLevelOffers(data, level.id, subject.id).some(offer =>
+  if (!student || !canOpenStudent(student.id) || !subject || (!centreStudentList() && !canSeeSubject(data, subject.id, state.accountId)) || !level || !getLevelOffers(data, level.id, subject.id).some(offer =>
     getOfferingStudents(data, offer).some(item => item.id === student.id)
   )) {
     state.selectedStudentSubjectId = null;
@@ -904,7 +917,7 @@ function renderStudentSubjectReport() {
     return `<tr><td data-label="Data">${escapeHtml(formatDate(item.date))}</td><td data-label="Seguiment">${item.absent ? '<span class="badge">Absent</span>' : levels || "—"}</td><td data-label="Observació">${escapeHtml(item.note || "")}</td></tr>`;
   }).join("");
   content.innerHTML = `<button class="detail-back" type="button" data-back="student-subject">${icon("arrow-left")} Torna a les assignatures de ${escapeHtml(studentDisplayName(student))}</button>
-    ${pageHeading("REPORT D'ASSIGNATURA", escapeHtml(subject.name), `${escapeHtml(level.name || "Sense nivell")} · ${escapeHtml(getStudentGroupLabel(student))}`, `<button class="button" type="button" data-edit-student="${escapeHtml(student.id)}">${icon("edit-pencil")} Edita alumne</button>`)}
+    ${pageHeading("REPORT D'ASSIGNATURA", escapeHtml(subject.name), `${escapeHtml(level.name || "Sense nivell")} · ${escapeHtml(getStudentGroupLabel(student))}`, centreStudentList() ? `<button class="button" type="button" data-edit-student="${escapeHtml(student.id)}">${icon("edit-pencil")} Edita alumne</button>` : "")}
     <div class="student-subject-summary">
       <section class="student-subject-summary-main"><span class="eyebrow">MITJANA DE L'ASSIGNATURA</span>${exempt ? '<span class="badge exemption-badge">Exempt/a de l’assignatura</span>' : gradeBadgeWithSource(average, averageSource)}<p>${exempt ? "L'exempció és activa; les qualificacions registrades es conserven, però no compten en els càlculs." : `${availableGrades.length} de ${specificCompetencyGrades.length} competències específiques amb evidències avaluades.`}</p></section>
       <div class="student-subject-summary-metric"><span>Activitats</span><strong>${sequenceActivities.length}</strong></div>

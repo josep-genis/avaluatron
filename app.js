@@ -346,7 +346,7 @@ function deleteStudent(studentId) {
   recordAudit(localStorage, { action: "student-erasure", detail: removed });
   cloud?.audit?.("student-erasure", removed);
   if (dialog.open) dialog.close();
-  setView("students");
+  setView(state.currentView === "institution-students" ? "institution-students" : "students");
   showToast("Alumne eliminat.");
 }
 
@@ -1444,7 +1444,7 @@ document.addEventListener("click", event => {
   }
   const studentActivityReportButton = event.target.closest("[data-open-student-activity-report]");
   if (studentActivityReportButton) {
-    state.activityReportReturnView = state.currentView === "students" ? "students" : "activities";
+    state.activityReportReturnView = state.currentView === "students" || state.currentView === "institution-students" ? state.currentView : "activities";
     state.selectedStudentId = studentActivityReportButton.dataset.openStudentActivityReport;
     state.selectedActivityId = studentActivityReportButton.dataset.activityId || state.selectedActivityId;
     state.selectedSubjectId = studentActivityReportButton.dataset.reportSubjectId || state.selectedSubjectId;
@@ -1494,7 +1494,7 @@ document.addEventListener("click", event => {
     state.selectedClassGroupId = "";
     state.selectedSubgroupId = "";
     state.selectedAdditionalGroupId = filterAdditionalGroupButton.dataset.filterAdditionalGroup;
-    setView("students");
+    setView("institution-students");
     const filter = document.querySelector("#additional-group-filter");
     if (filter) filter.value = state.selectedAdditionalGroupId;
   }
@@ -1503,7 +1503,7 @@ document.addEventListener("click", event => {
     state.selectedClassGroupId = filterClassGroupButton.dataset.filterClassGroup;
     state.selectedSubgroupId = "";
     state.selectedAdditionalGroupId = "";
-    setView("students");
+    setView("institution-students");
     const filter = document.querySelector("#class-group-filter");
     if (filter) filter.value = state.selectedClassGroupId;
   }
@@ -1578,11 +1578,11 @@ document.addEventListener("click", event => {
       document.querySelector("#current-section").textContent = "Activitats i proves";
     } else if (backButton.dataset.back === "activity-report") {
       state.currentView = state.activityReportReturnView || "activities";
-      if (state.currentView === "students") state.selectedActivityId = null;
+      if (state.currentView === "students" || state.currentView === "institution-students") state.selectedActivityId = null;
       else state.selectedStudentId = null;
       state.activityReportReturnView = null;
       document.querySelectorAll(".nav-link").forEach(button => button.classList.toggle("active", button.dataset.view === state.currentView));
-      document.querySelector("#current-section").textContent = state.currentView === "students" ? "Alumnes" : "Activitats i proves";
+      document.querySelector("#current-section").textContent = state.currentView === "institution-students" ? "Alumnat" : state.currentView === "students" ? "Alumnes" : "Activitats i proves";
     } else if (backButton.dataset.back === "activities") {
       state.selectedActivityId = null;
       state.selectedOfferingId = null;

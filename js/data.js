@@ -145,6 +145,14 @@ export function hasLimitedAccess(data, accountId) {
   return teacherDuties(data, accountId).restricted;
 }
 
+export function isTeacherStudent(data, studentId, accountId) {
+  if (!canSeeStudent(data, studentId, accountId)) return false;
+  if (hasLimitedAccess(data, accountId)) return true;
+  const student = data.students.find(item => item.id === studentId);
+  const enrollment = student && getStudentEnrollment(student, data.currentAcademicYearId);
+  return Boolean(enrollment?.classGroupId || enrollment?.additionalGroupIds?.length);
+}
+
 export function canSeeStudent(data, studentId, accountId) {
   if (devAccessEnabled()) return true;
   const access = teacherDuties(data, accountId);
