@@ -978,6 +978,7 @@ h1 { margin-bottom: 7px; font: 700 30px var(--sans-font); letter-spacing: -.8px;
 
 #competency-form { display: grid; gap: 4px; max-width: 820px; }
 .outcome-item { margin-bottom: 12px; }
+#competency-form input[readonly], #competency-form textarea[readonly] { background: var(--surface-muted); color: var(--text-2); }
 .criteria-list { display: grid; gap: 8px; }
 .criterion-row { display: flex; align-items: center; gap: 8px; }
 .criterion-row input { flex: 1; }

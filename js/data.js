@@ -3,7 +3,7 @@ import { supportDataAuthorised } from "./compliance.js";
 import { institutionAccessLevel, loadInstitutionAccess } from "./institution-access.js";
 import { devAccessEnabled } from "./dev-access.js";
 import { EDUCATIONAL_LEVEL_NAMES } from "./education.js";
-import { mergeCompetencyBank, migrateLegacyTransversalCompetencies } from "./competency-bank.js";
+import { mergeCompetencyBank, migrateLegacyTransversalCompetencies, upgradePlaceholderTechnologyCompetencies, constrainBankCompetencies } from "./competency-bank.js";
 import {
   EVALUATION_TYPES, getEvaluationItems, getQuestionFormat, isQuestionBasedEvaluation
 } from "./assessment.js";
@@ -532,6 +532,8 @@ export function validateData(value, makeId) {
   if (value.schemaVersion === 1) migrateVersionOne(value, makeId);
   migrateLegacyTransversalCompetencies(value);
   mergeCompetencyBank(value.competencies);
+  upgradePlaceholderTechnologyCompetencies(value.competencies);
+  constrainBankCompetencies(value.competencies);
   for (const competency of value.competencies) {
     if (!competency || typeof competency !== "object") continue;
     competency.description ??= "";
@@ -541,6 +543,10 @@ export function validateData(value, makeId) {
         : "specific";
     }
     competency.learningOutcomes ??= [];
+    competency.sabers ??= [];
+    if (!Array.isArray(competency.sabers) || competency.sabers.some(saber => typeof saber?.id !== "string" || typeof saber.block !== "string" || typeof saber.text !== "string")) {
+      throw new Error("hi ha una competència amb sabers invàlids.");
+    }
     for (const tagList of ["educationalLevels", "subjects"]) {
       competency[tagList] ??= [];
       if (!Array.isArray(competency[tagList]) || competency[tagList].some(tag => typeof tag !== "string")) throw new Error("hi ha una competència amb etiquetes invàlides.");

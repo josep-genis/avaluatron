@@ -1,6 +1,7 @@
 [
   {
     "id": "bank-tid-1",
+    "competencyType": "specific",
     "educationalLevels": [
       "1r d'ESO",
       "2n d'ESO",
@@ -11,16 +12,45 @@
     ],
     "name": "TEC-CE1",
     "description": "Buscar, analitzar i seleccionar la informació adequada, de manera crítica i segura, tot aplicant processos de recerca, mètodes d'anàlisi de productes i experimentant amb eines de simulació, per delimitar problemes tecnològics i proposar solucions a partir de la informació obtinguda.",
+    "sabers": [
+      {
+        "id": "bank-tid-1-saber-1",
+        "block": "Procés de resolució de problemes i de projectes",
+        "text": "Aplicació d'estratègies de cerca crítica d'informació per a la recerca i la definició de problemes plantejats."
+      },
+      {
+        "id": "bank-tid-1-saber-2",
+        "block": "Procés de resolució de problemes i de projectes",
+        "text": "Anàlisi de productes i de sistemes tecnològics per a la construcció de coneixement des de diferents enfocaments i àmbits."
+      },
+      {
+        "id": "bank-tid-1-saber-3",
+        "block": "Procés de resolució de problemes i de projectes",
+        "text": "Identificar les característiques dels materials d'ús tecnològic i el seu impacte ambiental."
+      },
+      {
+        "id": "bank-tid-1-saber-4",
+        "block": "Digitalització de l'entorn personal d'aprenentatge",
+        "text": "Implementació de la seguretat a la xarxa: riscos, amenaces i atacs. Aplicació de mesures de protecció de les dades i de la informació. Accions preventives per al benestar digital."
+      }
+    ],
     "learningOutcomes": [
       {
         "id": "bank-tid-1-ra-1",
-        "name": "Criteris d'avaluació",
-        "description": "",
+        "name": "1.1 Definir problemes a partir d'informació contrastada",
+        "description": "Identificar i definir problemes o necessitats, cercant i contrastant informació de fonts diverses de manera crítica i segura, i valorant-ne la fiabilitat i la pertinència amb coneixements científics i tecnològics.",
         "criteria": [
           {
             "id": "bank-tid-1-ra-1-ce-1",
             "text": "1.1 Identificar i definir problemes o necessitats plantejades, tot cercant i contrastant la informació procedent de diferents fonts de manera crítica i segura, fent ús dels coneixements científics i tecnològics, avaluant-ne la fiabilitat i la pertinència."
-          },
+          }
+        ]
+      },
+      {
+        "id": "bank-tid-1-ra-2",
+        "name": "1.2 Analitzar productes i sistemes tecnològics",
+        "description": "Analitzar i examinar productes i sistemes tecnològics d'ús habitual, amb coneixements científics i tecnològics i, si escau, eines de simulació, per construir coneixement.",
+        "criteria": [
           {
             "id": "bank-tid-1-ra-1-ce-2",
             "text": "1.2 Analitzar i examinar productes tecnològics d'ús habitual a través de l'anàlisi d'objectes i sistemes, fent ús dels coneixements científics i tecnològics, utilitzant, si s'escau, eines de simulació, en la construcció de coneixement."
@@ -31,6 +61,7 @@
   },
   {
     "id": "bank-tid-2",
+    "competencyType": "specific",
     "educationalLevels": [
       "1r d'ESO",
       "2n d'ESO",
@@ -41,20 +72,56 @@
     ],
     "name": "TEC-CE2",
     "description": "Planificar, dissenyar i desenvolupar solucions a problemes tecnològics amb autonomia i actitud creativa, tot aplicant el procés tecnològic, coneixements interdisciplinaris i treballant de manera ordenada i cooperativa, per resoldre problemes o necessitats de manera eficaç, innovadora i sostenible.",
+    "sabers": [
+      {
+        "id": "bank-tid-2-saber-1",
+        "block": "Procés de resolució de problemes i de projectes",
+        "text": "Aplicació d'estratègies, tècniques i marcs de resolució de problemes en diferents contextos i les seves fases."
+      },
+      {
+        "id": "bank-tid-2-saber-2",
+        "block": "Procés de resolució de problemes i de projectes",
+        "text": "Identificar les característiques dels materials d'ús tecnològic i el seu impacte ambiental."
+      },
+      {
+        "id": "bank-tid-2-saber-3",
+        "block": "Procés de resolució de problemes i de projectes",
+        "text": "Desenvolupament de l'emprenedoria, la resiliència, la perseverança i la creativitat per resoldre problemes des d'una perspectiva interdisciplinària."
+      },
+      {
+        "id": "bank-tid-2-saber-4",
+        "block": "Tecnologia sostenible",
+        "text": "Aplicació de la tecnologia sostenible. Valoració crítica de la contribució a la consecució dels objectius de desenvolupament sostenible."
+      }
+    ],
     "learningOutcomes": [
       {
         "id": "bank-tid-2-ra-1",
-        "name": "Criteris d'avaluació",
-        "description": "",
+        "name": "2.1 Idear i dissenyar solucions tecnològiques",
+        "description": "Idear i dissenyar solucions originals aplicant el procés tecnològic, amb actitud emprenedora, perseverant i creativa, i documentar la informació en una memòria de projecte.",
         "criteria": [
           {
             "id": "bank-tid-2-ra-1-ce-1",
             "text": "2.1 Idear i dissenyar solucions tecnològiques originals a problemes plantejats, tot aplicant el procés tecnològic amb conceptes, tècniques i procediments interdisciplinaris amb actitud emprenedora, perseverant i creativa, documentant la informació en una memòria de projecte."
-          },
+          }
+        ]
+      },
+      {
+        "id": "bank-tid-2-ra-2",
+        "name": "2.2 Planificar recursos, temps i treball cooperatiu",
+        "description": "Seleccionar, planificar i organitzar el temps, els materials, les eines i les tasques necessàries per construir la solució definida, de manera individual o cooperativa.",
+        "criteria": [
           {
             "id": "bank-tid-2-ra-1-ce-2",
             "text": "2.2 Seleccionar, planificar i organitzar el temps, els materials i les eines, així com les tasques necessàries per a la construcció d'una solució definida en un projecte, treballant individualment o en grup de manera cooperativa."
-          },
+          }
+        ]
+      },
+      {
+        "id": "bank-tid-2-ra-3",
+        "name": "2.3 Dissenyar amb criteris de sostenibilitat",
+        "description": "Aplicar criteris de sostenibilitat en el disseny de solucions tecnològiques, considerant tot el cicle de vida útil de l'objecte.",
+        "criteria": [
           {
             "id": "bank-tid-2-ra-1-ce-3",
             "text": "2.3 Aplicar criteris de sostenibilitat en el disseny de solucions tecnològiques considerant tot el cicle de vida útil de l'objecte."
@@ -65,6 +132,7 @@
   },
   {
     "id": "bank-tid-3",
+    "competencyType": "specific",
     "educationalLevels": [
       "1r d'ESO",
       "2n d'ESO",
@@ -75,16 +143,50 @@
     ],
     "name": "TEC-CE3",
     "description": "Aplicar de manera apropiada diferents tècniques i coneixements interdisciplinaris, tot utilitzant operadors, sistemes tecnològics i eines, seguint la planificació i el disseny sostenible previ per construir solucions tecnològiques que donin resposta a necessitats en diferents contextos.",
+    "sabers": [
+      {
+        "id": "bank-tid-3-saber-1",
+        "block": "Procés de resolució de problemes i de projectes",
+        "text": "Anàlisi i disseny d'estructures per a la construcció de models."
+      },
+      {
+        "id": "bank-tid-3-saber-2",
+        "block": "Procés de resolució de problemes i de projectes",
+        "text": "Anàlisi i disseny de sistemes mecànics bàsics. Muntatges físics i/o ús de simuladors."
+      },
+      {
+        "id": "bank-tid-3-saber-3",
+        "block": "Procés de resolució de problemes i de projectes",
+        "text": "Muntatge d'esquemes i circuits elèctrics o electrònics, físics o simulats. Interpretació, càlcul, disseny i aplicació en projectes."
+      },
+      {
+        "id": "bank-tid-3-saber-4",
+        "block": "Procés de resolució de problemes i de projectes",
+        "text": "Identificar les característiques dels materials d'ús tecnològic i el seu impacte ambiental."
+      },
+      {
+        "id": "bank-tid-3-saber-5",
+        "block": "Procés de resolució de problemes i de projectes",
+        "text": "Utilització d'eines i tècniques de manipulació i mecanització de materials per a la construcció d'objectes i de prototips. Iniciació a la fabricació digital. Aplicació de les normes de seguretat i d'higiene."
+      }
+    ],
     "learningOutcomes": [
       {
         "id": "bank-tid-3-ra-1",
-        "name": "Criteris d'avaluació",
-        "description": "",
+        "name": "3.1 Construir solucions amb materials, eines i sistemes",
+        "description": "Fabricar objectes o models manipulant i conformant materials, amb instruments, eines i màquines adequades, i aplicar els fonaments d'estructures, mecanismes, electricitat i electrònica amb normes de seguretat i salut.",
         "criteria": [
           {
             "id": "bank-tid-3-ra-1-ce-1",
             "text": "3.1 Fabricar objectes o models mitjançant la manipulació i la conformació de materials, tot emprant instruments de mesura, eines i màquines adequades, posant en pràctica els fonaments d'estructures, mecanismes, electricitat i electrònica seguint les normes de seguretat i de salut."
-          },
+          }
+        ]
+      },
+      {
+        "id": "bank-tid-3-ra-2",
+        "name": "3.2 Validar el resultat de la construcció",
+        "description": "Avaluar el resultat d'una construcció contrastant-ne les funcions amb els requeriments tècnics del projecte, mitjançant l'observació i els instruments de mesura.",
+        "criteria": [
           {
             "id": "bank-tid-3-ra-1-ce-2",
             "text": "3.2 Avaluar el resultat d'una construcció tot contrastant les seves funcions en relació amb els requeriments tècnics del projecte, mitjançant l'observació i l'ús d'instruments de mesura per validar el resultat final."
@@ -95,6 +197,7 @@
   },
   {
     "id": "bank-tid-4",
+    "competencyType": "specific",
     "educationalLevels": [
       "1r d'ESO",
       "2n d'ESO",
@@ -105,20 +208,66 @@
     ],
     "name": "TEC-CE4",
     "description": "Descriure, representar i intercanviar idees o solucions a problemes tecnològics o digitals, utilitzant els mitjans de representació, simbologia i vocabulari adequats, així com els instruments i els recursos disponibles, utilitzant les eines digitals per argumentar, comunicar i difondre informació.",
+    "sabers": [
+      {
+        "id": "bank-tid-4-saber-1",
+        "block": "Comunicació i difusió d'idees",
+        "text": "Ús del vocabulari tècnic apropiat. Desenvolupament de les habilitats bàsiques de comunicació interpersonal. Ús adequat de pautes de conducta pròpies de l'entorn virtual."
+      },
+      {
+        "id": "bank-tid-4-saber-2",
+        "block": "Comunicació i difusió d'idees",
+        "text": "Ús de les normes d'acotació i aplicació de les escales i les tècniques de representació gràfica."
+      },
+      {
+        "id": "bank-tid-4-saber-3",
+        "block": "Comunicació i difusió d'idees",
+        "text": "Utilització d'aplicacions CAD en 2D i 3D per a la representació d'esquemes, circuits, plànols i objectes."
+      },
+      {
+        "id": "bank-tid-4-saber-4",
+        "block": "Comunicació i difusió d'idees",
+        "text": "Utilització d'eines digitals per a l'elaboració, la publicació i la difusió de documentació tècnica i informació multimèdia relativa a projectes."
+      },
+      {
+        "id": "bank-tid-4-saber-5",
+        "block": "Digitalització de l'entorn personal d'aprenentatge",
+        "text": "Utilització de sistemes de comunicació digital d'ús comú. Transmissió de dades. Tecnologies sense fil per a la comunicació."
+      },
+      {
+        "id": "bank-tid-4-saber-6",
+        "block": "Digitalització de l'entorn personal d'aprenentatge",
+        "text": "Utilització d'eines i entorns virtuals d'aprenentatge. Configuració, manteniment i ús crític."
+      }
+    ],
     "learningOutcomes": [
       {
         "id": "bank-tid-4-ra-1",
-        "name": "Criteris d'avaluació",
-        "description": "",
+        "name": "4.1 Documentar el procés de creació d'un producte",
+        "description": "Documentar el procés des del disseny fins a l'avaluació, amb documentació tècnica i gràfica, eines digitals, formats i vocabulari adequats, de manera col·laborativa presencial o en remot.",
         "criteria": [
           {
             "id": "bank-tid-4-ra-1-ce-1",
             "text": "4.1 Documentar el procés de la creació d'un producte des del disseny fins a l'avaluació, elaborant la documentació tècnica i gràfica amb l'ajuda d'eines digitals, emprant els formats i el vocabulari tècnic adequats, de manera col·laborativa, tant presencialment com en remot."
-          },
+          }
+        ]
+      },
+      {
+        "id": "bank-tid-4-ra-2",
+        "name": "4.2 Representar objectes, diagrames i esquemes",
+        "description": "Representar objectes, diagrames i esquemes tècnics amb eines digitals col·laboratives, aplicant les normes tècniques corresponents.",
+        "criteria": [
           {
             "id": "bank-tid-4-ra-1-ce-2",
             "text": "4.2 Representar objectes, diagrames i esquemes tècnics mitjançant eines digitals col·laboratives, tot aplicant les normes tècniques corresponents."
-          },
+          }
+        ]
+      },
+      {
+        "id": "bank-tid-4-ra-3",
+        "name": "4.3 Comunicar i argumentar els aprenentatges",
+        "description": "Utilitzar dispositius i recursos digitals per comunicar-se, difondre els propis aprenentatges i argumentar-los.",
+        "criteria": [
           {
             "id": "bank-tid-4-ra-1-ce-3",
             "text": "4.3 Utilitzar dispositius i recursos digitals per a comunicar-se amb els altres, per difondre els propis aprenentatges i argumentar-los."
@@ -129,6 +278,7 @@
   },
   {
     "id": "bank-tid-5",
+    "competencyType": "specific",
     "educationalLevels": [
       "1r d'ESO",
       "2n d'ESO",
@@ -139,20 +289,61 @@
     ],
     "name": "TEC-CE5",
     "description": "Desenvolupar algorismes i aplicacions informàtiques en diferents entorns, tot aplicant els principis del pensament computacional i incorporant les tecnologies emergents, per resoldre problemes concrets, automatitzar processos i aplicar-los en sistemes de control o robòtica.",
+    "sabers": [
+      {
+        "id": "bank-tid-5-saber-1",
+        "block": "Pensament computacional, programació i robòtica",
+        "text": "Resolució de processos mitjançant algorísmica i representació amb diagrames de flux."
+      },
+      {
+        "id": "bank-tid-5-saber-2",
+        "block": "Pensament computacional, programació i robòtica",
+        "text": "Implementació d'aplicacions informàtiques senzilles per a ordinador i dispositius mòbils i iniciació a la intel·ligència artificial."
+      },
+      {
+        "id": "bank-tid-5-saber-3",
+        "block": "Pensament computacional, programació i robòtica",
+        "text": "Disseny i implementació de sistemes de control programat. Muntatge físic i/o ús de simuladors i programació senzilla de dispositius. Internet de les coses."
+      },
+      {
+        "id": "bank-tid-5-saber-4",
+        "block": "Pensament computacional, programació i robòtica",
+        "text": "Iniciació a la robòtica. Muntatge i control programat de robots o dispositius programables de manera física o mitjançant simuladors."
+      },
+      {
+        "id": "bank-tid-5-saber-5",
+        "block": "Pensament computacional, programació i robòtica",
+        "text": "Aplicació de tècniques de depuració iteratives d'un programa informàtic per a la identificació de l'error com a part del procés d'aprenentatge i afirmació de l'autoconfiança."
+      }
+    ],
     "learningOutcomes": [
       {
         "id": "bank-tid-5-ra-1",
-        "name": "Criteris d'avaluació",
-        "description": "",
+        "name": "5.1 Dissenyar algorismes i diagrames de flux",
+        "description": "Descriure, interpretar i dissenyar solucions a problemes informàtics mitjançant algorismes i diagrames de flux, aplicant els elements i les tècniques de programació de manera creativa.",
         "criteria": [
           {
             "id": "bank-tid-5-ra-1-ce-1",
             "text": "5.1 Descriure, interpretar i dissenyar solucions a problemes informàtics mitjançant algorismes i diagrames de flux, tot aplicant els elements i les tècniques de programació de manera creativa."
-          },
+          }
+        ]
+      },
+      {
+        "id": "bank-tid-5-ra-2",
+        "name": "5.2 Programar aplicacions senzilles",
+        "description": "Programar aplicacions senzilles per a ordinadors, dispositius mòbils i altres, amb el programari i els llenguatges adients i, si escau, mòduls d'intel·ligència artificial.",
+        "criteria": [
           {
             "id": "bank-tid-5-ra-1-ce-2",
             "text": "5.2 Programar aplicacions senzilles per a diferents dispositius (ordinadors, dispositius mòbils i altres) emprant els elements de programació de manera apropiada, fent servir el programari i els llenguatges de programació adients i mòduls d'intel·ligència artificial que afegeixin funcionalitats."
-          },
+          }
+        ]
+      },
+      {
+        "id": "bank-tid-5-ra-3",
+        "name": "5.3 Automatitzar processos, robots i sistemes de control",
+        "description": "Automatitzar processos, màquines i objectes, amb connexió a Internet o sense, mitjançant l'anàlisi, la construcció i la programació de robots i sistemes de control.",
+        "criteria": [
           {
             "id": "bank-tid-5-ra-1-ce-3",
             "text": "5.3 Automatitzar processos, màquines i objectes de manera autònoma, amb o sense connexió a Internet, mitjançant l'anàlisi, la construcció i la programació de robots i sistemes de control."
@@ -163,6 +354,7 @@
   },
   {
     "id": "bank-tid-6",
+    "competencyType": "specific",
     "educationalLevels": [
       "1r d'ESO",
       "2n d'ESO",
@@ -173,20 +365,66 @@
     ],
     "name": "TEC-CE6",
     "description": "Utilitzar els fonaments del funcionament dels dispositius i de les aplicacions habituals de l'entorn digital d'aprenentatge, analitzant-ne els components i les funcions i ajustant-los a les necessitats per fer-ne un ús més eficient i segur, per detectar i resoldre problemes tècnics senzills.",
+    "sabers": [
+      {
+        "id": "bank-tid-6-saber-1",
+        "block": "Digitalització de l'entorn personal d'aprenentatge",
+        "text": "Ús de dispositius digitals, tant dels elements del maquinari com del programari. Identificació i resolució de problemes tècnics senzills."
+      },
+      {
+        "id": "bank-tid-6-saber-2",
+        "block": "Digitalització de l'entorn personal d'aprenentatge",
+        "text": "Utilització de sistemes de comunicació digital d'ús comú. Transmissió de dades. Tecnologies sense fil per a la comunicació."
+      },
+      {
+        "id": "bank-tid-6-saber-3",
+        "block": "Digitalització de l'entorn personal d'aprenentatge",
+        "text": "Utilització d'eines i entorns virtuals d'aprenentatge. Configuració, manteniment i ús crític."
+      },
+      {
+        "id": "bank-tid-6-saber-4",
+        "block": "Digitalització de l'entorn personal d'aprenentatge",
+        "text": "Utilització d'eines d'edició i creació de continguts. Instal·lació, configuració i ús responsable de les aplicacions i de la propietat intel·lectual."
+      },
+      {
+        "id": "bank-tid-6-saber-5",
+        "block": "Digitalització de l'entorn personal d'aprenentatge",
+        "text": "Implementació de tècniques de tractament, organització i emmagatzematge segur de la informació. Còpies de seguretat."
+      },
+      {
+        "id": "bank-tid-6-saber-6",
+        "block": "Digitalització de l'entorn personal d'aprenentatge",
+        "text": "Implementació de la seguretat a la xarxa: riscos, amenaces i atacs. Aplicació de mesures de protecció de les dades i de la informació. Accions preventives per al benestar digital."
+      }
+    ],
     "learningOutcomes": [
       {
         "id": "bank-tid-6-ra-1",
-        "name": "Criteris d'avaluació",
-        "description": "",
+        "name": "6.1 Usar dispositius digitals de manera eficient i segura",
+        "description": "Fer un ús eficient i segur dels dispositius digitals quotidians, analitzar-ne els components i els sistemes de comunicació, identificar riscos i adoptar mesures de protecció de dades i equips.",
         "criteria": [
           {
             "id": "bank-tid-6-ra-1-ce-1",
             "text": "6.1 Fer un ús eficient i segur dels dispositius digitals d'ús quotidià en la resolució de problemes senzills, analitzant els components i els sistemes de comunicació, per identificar els riscos i adoptar mesures de seguretat per a la protecció de dades i equips."
-          },
+          }
+        ]
+      },
+      {
+        "id": "bank-tid-6-ra-2",
+        "name": "6.2 Crear i difondre continguts amb les eines de l'entorn",
+        "description": "Crear continguts, elaborar materials i difondre'ls, configurant les eines digitals de l'entorn d'aprenentatge i respectant les llicències i els drets d'autoria.",
+        "criteria": [
           {
             "id": "bank-tid-6-ra-1-ce-2",
             "text": "6.2 Crear continguts, elaborar materials i difondre'ls en diferents plataformes, configurant correctament les eines digitals habituals de l'entorn d'aprenentatge, ajustant-les a les necessitats i respectant les llicències i els drets d'autoria."
-          },
+          }
+        ]
+      },
+      {
+        "id": "bank-tid-6-ra-3",
+        "name": "6.3 Organitzar i emmagatzemar la informació amb seguretat",
+        "description": "Organitzar la informació de manera estructurada i aplicar tècniques d'emmagatzematge segur.",
+        "criteria": [
           {
             "id": "bank-tid-6-ra-1-ce-3",
             "text": "6.3 Organitzar la informació de manera estructurada, aplicant tècniques d'emmagatzematge segur."
@@ -197,6 +435,7 @@
   },
   {
     "id": "bank-tid-7",
+    "competencyType": "specific",
     "educationalLevels": [
       "1r d'ESO",
       "2n d'ESO",
@@ -207,20 +446,56 @@
     ],
     "name": "TEC-CE7",
     "description": "Fer ús ètic, sostenible i ecosocialment responsable de la tecnologia, identificant les repercussions i les aportacions, per valorar l'impacte del desenvolupament tecnològic a la societat i a l'entorn.",
+    "sabers": [
+      {
+        "id": "bank-tid-7-saber-1",
+        "block": "Procés de resolució de problemes i de projectes",
+        "text": "Identificar les característiques dels materials d'ús tecnològic i el seu impacte ambiental."
+      },
+      {
+        "id": "bank-tid-7-saber-2",
+        "block": "Tecnologia sostenible",
+        "text": "Desenvolupament tecnològic: creativitat, innovació, investigació, obsolescència i impacte social i ambiental. Utilització ètica de les aplicacions i les tecnologies emergents."
+      },
+      {
+        "id": "bank-tid-7-saber-3",
+        "block": "Tecnologia sostenible",
+        "text": "Aplicació de la tecnologia sostenible. Valoració crítica de la contribució a la consecució dels objectius de desenvolupament sostenible."
+      },
+      {
+        "id": "bank-tid-7-saber-4",
+        "block": "Tecnologia sostenible",
+        "text": "Valoració de l'energia com a factor tecnològic clau del desenvolupament sostenible. Eficiència energètica, consum responsable i energies renovables."
+      }
+    ],
     "learningOutcomes": [
       {
         "id": "bank-tid-7-ra-1",
-        "name": "Criteris d'avaluació",
-        "description": "",
+        "name": "7.1 Valorar l'impacte històric de la tecnologia",
+        "description": "Identificar la influència de l'activitat tecnològica en la societat i en la sostenibilitat ambiental al llarg de la història, i valorar-ne les aportacions i les repercussions per al desenvolupament sostenible.",
         "criteria": [
           {
             "id": "bank-tid-7-ra-1-ce-1",
             "text": "7.1 Identificar la influència de l'activitat tecnològica en la societat i en la sostenibilitat ambiental al llarg de la història, analitzant-ne les aportacions i les repercussions tot valorant-ne la importància per al desenvolupament sostenible."
-          },
+          }
+        ]
+      },
+      {
+        "id": "bank-tid-7-ra-2",
+        "name": "7.2 Fer un ús ètic de les tecnologies emergents",
+        "description": "Fer un ús responsable i ètic de les tecnologies emergents i identificar-ne les aportacions al benestar, a la igualtat social i a la reducció de l'impacte ambiental.",
+        "criteria": [
           {
             "id": "bank-tid-7-ra-1-ce-2",
             "text": "7.2 Fer un ús responsable i ètic de les tecnologies emergents, tot identificant les seves aportacions al benestar, a la igualtat social i a la reducció de l'impacte ambiental."
-          },
+          }
+        ]
+      },
+      {
+        "id": "bank-tid-7-ra-3",
+        "name": "7.3 Valorar l'economia circular",
+        "description": "Valorar l'economia circular com una aportació tecnològica i social a la sostenibilitat, per reduir la necessitat de matèries primeres i la generació de residus.",
+        "criteria": [
           {
             "id": "bank-tid-7-ra-1-ce-3",
             "text": "7.3 Valorar l'economia circular com una aportació tecnològica i social a la sostenibilitat per reduir la necessitat de matèries primeres i aconseguir la reducció de residus."

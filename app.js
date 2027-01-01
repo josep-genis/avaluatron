@@ -23,7 +23,7 @@ import { EDUCATIONAL_LEVELS } from "./js/education.js";
 import { openSwipeDeck } from "./js/swipe-followup.js";
 import { planStudentImport } from "./js/student-csv.js";
 import { planDailyImport } from "./js/daily-csv.js";
-import { withoutUnmodifiedBank, getBankCompetency, isBankCompetency } from "./js/competency-bank.js";
+import { withoutUnmodifiedBank, getBankCompetency, isBankCompetency, isSharedBankCompetency, constrainBankCompetency } from "./js/competency-bank.js";
 import { openActivityReport, openActivityGroupReports, openGroupAssessmentForms } from "./js/activity-report.js";
 import { exportActivityReportsBatch, exportTrimesterReportsBatch } from "./js/activity-batch-report.js";
 import {
@@ -1544,7 +1544,8 @@ document.addEventListener("click", event => {
   const competencyForm = event.target.closest("#competency-form");
   if (competencyForm) {
     const outcomes = competencyForm.querySelector("#competency-outcomes");
-    if (event.target.closest("[data-add-outcome]")) {
+    const lockedBank = competencyForm.dataset.lockedBank === "true";
+    if (!lockedBank && event.target.closest("[data-add-outcome]")) {
       outcomes.insertAdjacentHTML("beforeend", competencyOutcomeMarkup({ id: makeId("ra"), name: "", description: "", criteria: [] }));
       outcomes.lastElementChild.querySelector("input").focus();
     }
@@ -1569,13 +1570,16 @@ document.addEventListener("click", event => {
       }
       select.value = "";
     }
-    event.target.closest("[data-remove-tag]")?.closest(".tag-chip").remove();
-    event.target.closest("[data-remove-criterion]")?.closest(".criterion-row").remove();
-    event.target.closest("[data-remove-outcome]")?.closest(".outcome-item").remove();
+    if (!lockedBank) event.target.closest("[data-remove-tag]")?.closest(".tag-chip").remove();
+    const removeCriterion = event.target.closest("[data-remove-criterion]");
+    if (removeCriterion && removeCriterion.closest(".criterion-row")?.dataset.lockedCriterion !== "true") {
+      removeCriterion.closest(".criterion-row").remove();
+    }
+    if (!lockedBank) event.target.closest("[data-remove-outcome]")?.closest(".outcome-item").remove();
     if (event.target.closest("[data-restore-competency]")) {
       const original = getBankCompetency(competencyForm.dataset.competencyId);
       const index = data.competencies.findIndex(item => item.id === competencyForm.dataset.competencyId);
-      if (original && index >= 0) {
+      if (original && index >= 0 && globalThis.confirm("Vols treure els criteris afegits i tornar als criteris mínims del banc?")) {
         const previousData = clone(data);
         data.competencies[index] = original;
         if (!saveData()) setData(previousData);
@@ -2421,7 +2425,7 @@ dialogForm.addEventListener("submit", event => {
       showToast("Només un compte de desenvolupament pot crear una competència del banc.", true);
       return;
     }
-    const competency = { id: makeId(bank ? "bank" : "co"), competencyType, name: String(formData.get("name")).trim(), description: String(formData.get("description")).trim(), learningOutcomes: [], educationalLevels: [], subjects: competencyType === "transversal" ? ["Competències transversals"] : [] };
+    const competency = { id: makeId(bank ? "bank" : "co"), competencyType, name: String(formData.get("name")).trim(), description: String(formData.get("description")).trim(), learningOutcomes: [], sabers: [], educationalLevels: [], subjects: competencyType === "transversal" ? ["Competències transversals"] : [] };
     data.competencies.push(competency);
     state.selectedCompetencyId = competency.id;
     state.currentView = bank ? "administration-competencies" : "competencies";
@@ -2617,10 +2621,15 @@ content.addEventListener("submit", event => {
     description: field(item, "outcomeDescription"),
     criteria: [...item.querySelectorAll(".criterion-row")].map(row => ({ id: row.dataset.criterionId, text: field(row, "criterionText") }))
   }));
-  const educationalLevels = [...form.querySelectorAll('[name="educationalLevel"]')].map(input => input.value);
-  const subjects = [...form.querySelectorAll('[name="subject"]')].map(input => input.value);
-  const competencyType = form.querySelector('[name="competencyType"]')?.value === "transversal" ? "transversal" : "specific";
-  Object.assign(competency, { competencyType, name: field(form, "name"), description: field(form, "description"), educationalLevels, subjects, learningOutcomes });
+  if (isSharedBankCompetency(competency.id)) {
+    competency.learningOutcomes = learningOutcomes;
+    Object.assign(competency, constrainBankCompetency(competency));
+  } else {
+    const educationalLevels = [...form.querySelectorAll('[name="educationalLevel"]')].map(input => input.value);
+    const subjects = [...form.querySelectorAll('[name="subject"]')].map(input => input.value);
+    const competencyType = form.querySelector('[name="competencyType"]')?.value === "transversal" ? "transversal" : "specific";
+    Object.assign(competency, { competencyType, name: field(form, "name"), description: field(form, "description"), educationalLevels, subjects, learningOutcomes });
+  }
   if (!saveData()) {
     setData(previousData);
     return;

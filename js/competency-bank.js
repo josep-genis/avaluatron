@@ -16,6 +16,46 @@ export function getBankCompetency(id) {
   return competency ? clone(competency) : null;
 }
 
+export function isSharedBankCompetency(id) {
+  return COMPETENCY_BANK.some(competency => competency.id === id);
+}
+
+export function bankCriterionIds(id) {
+  const competency = COMPETENCY_BANK.find(item => item.id === id);
+  return new Set((competency?.learningOutcomes || []).flatMap(outcome => (outcome.criteria || []).map(criterion => criterion.id)));
+}
+
+// Les propietats d'una competència del banc no es poden canviar. Només es
+// conserven els criteris d'avaluació que l'usuari hi ha afegit.
+export function constrainBankCompetency(competency) {
+  const bank = getBankCompetency(competency?.id);
+  if (!bank) return competency;
+  const minimumIds = bankCriterionIds(bank.id);
+  const extrasByOutcome = new Map();
+  const orphanExtras = [];
+  for (const outcome of competency.learningOutcomes || []) {
+    const extras = (outcome.criteria || []).filter(criterion =>
+      criterion?.id && !minimumIds.has(criterion.id) && String(criterion.text || "").trim()
+    ).map(criterion => ({ id: criterion.id, text: String(criterion.text).trim() }));
+    if (!extras.length) continue;
+    if (bank.learningOutcomes.some(item => item.id === outcome.id)) extrasByOutcome.set(outcome.id, extras);
+    else orphanExtras.push(...extras);
+  }
+  for (const outcome of bank.learningOutcomes) {
+    outcome.criteria.push(...(extrasByOutcome.get(outcome.id) || []));
+  }
+  if (orphanExtras.length && bank.learningOutcomes.length) {
+    bank.learningOutcomes[bank.learningOutcomes.length - 1].criteria.push(...orphanExtras);
+  }
+  return bank;
+}
+
+export function constrainBankCompetencies(competencies) {
+  for (let index = 0; index < competencies.length; index++) {
+    if (isSharedBankCompetency(competencies[index]?.id)) competencies[index] = constrainBankCompetency(competencies[index]);
+  }
+}
+
 // Afegeix al llistat de l'usuari les competències del banc que encara no hi són.
 export function mergeCompetencyBank(competencies) {
   const existing = new Set(competencies.map(competency => competency.id));
@@ -63,6 +103,26 @@ export function migrateLegacyTransversalCompetencies(value) {
   // Keep saved legacy entries; they may contain user edits and now behave as custom competencies.
 }
 
+// Les competències de Tecnologia i Digitalització es van publicar amb un únic
+// resultat provisional. Si la còpia desada encara és aquell esborrany, es
+// substitueix pel banc complet, amb resultats, criteris i sabers.
+export function upgradePlaceholderTechnologyCompetencies(competencies) {
+  const normalize = text => String(text || "").replace(/[’']/g, "'").replace(/\s+/g, " ").trim();
+  const criteriaTexts = competency => (competency.learningOutcomes || [])
+    .flatMap(outcome => outcome.criteria || [])
+    .map(criterion => normalize(criterion.text));
+
+  for (let index = 0; index < competencies.length; index++) {
+    const current = competencies[index];
+    if (!/^bank-tid-\d+$/.test(current?.id || "")) continue;
+    const bank = COMPETENCY_BANK.find(item => item.id === current.id);
+    if (!bank) continue;
+    const placeholder = current.learningOutcomes?.length === 1 && current.learningOutcomes[0]?.name === "Criteris d'avaluació";
+    if (!placeholder || current.sabers?.length) continue;
+    if (criteriaTexts(current).join("\n") === criteriaTexts(bank).join("\n")) competencies[index] = clone(bank);
+  }
+}
+
 // Elimina del desat les competències del banc que l'usuari no ha modificat.
 export function withoutUnmodifiedBank(value) {
   const unchanged = competency => {
@@ -71,7 +131,8 @@ export function withoutUnmodifiedBank(value) {
     const normalizeType = item => ({
       ...item,
       competencyType: item.competencyType ||
-        ((item.subjects || []).includes("Competències transversals") ? "transversal" : "specific")
+        ((item.subjects || []).includes("Competències transversals") ? "transversal" : "specific"),
+      sabers: item.sabers || []
     });
     return JSON.stringify(normalizeType(original)) === JSON.stringify(normalizeType(competency));
   };

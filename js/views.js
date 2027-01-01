@@ -2,7 +2,7 @@ import { applyAppearance, PALETTES, MODES } from "./themes.js";
 import { supportDataAuthorised } from "./compliance.js";
 import { data, state } from "./state.js";
 import { EDUCATIONAL_LEVELS } from "./education.js";
-import { isBankCompetency, withoutUnmodifiedBank } from "./competency-bank.js";
+import { isBankCompetency, isSharedBankCompetency, bankCriterionIds, withoutUnmodifiedBank } from "./competency-bank.js";
 import {
   DAILY_FOLLOWUP_CRITERIA, STUDENT_ADAPTATIONS, getActivityOffers, getStudentEvaluationDescriptor,
   getCurrentAcademicYear, getLevelOffers, getOfferingStudents, getSequenceActivities, getSequenceItems, isLectureItem, getStudentEnrollment,
@@ -1755,16 +1755,17 @@ function renderCompetencies() {
   });
 }
 
-function competencyCriterionMarkup(criterion) {
-  return `<div class="criterion-row" data-criterion-id="${escapeHtml(criterion.id)}"><input name="criterionText" maxlength="400" required aria-label="Criteri d'avaluació" placeholder="Criteri d'avaluació" value="${escapeHtml(criterion.text)}"><button class="text-button" type="button" data-remove-criterion aria-label="Elimina el criteri">${icon("trash")}</button></div>`;
+function competencyCriterionMarkup(criterion, locked = false) {
+  return `<div class="criterion-row" data-criterion-id="${escapeHtml(criterion.id)}"${locked ? ' data-locked-criterion="true"' : ""}><input name="criterionText" maxlength="400" ${locked ? "readonly" : "required"} aria-label="Criteri d'avaluació" placeholder="Criteri d'avaluació" value="${escapeHtml(criterion.text)}">${locked ? "" : `<button class="text-button" type="button" data-remove-criterion aria-label="Elimina el criteri">${icon("trash")}</button>`}</div>`;
 }
 
-function competencyOutcomeMarkup(outcome) {
+function competencyOutcomeMarkup(outcome, locked = false, minimumCriterionIds = null) {
+  const criteria = outcome.criteria.map(criterion => competencyCriterionMarkup(criterion, Boolean(minimumCriterionIds?.has(criterion.id))));
   return `<section class="panel outcome-item" data-outcome-id="${escapeHtml(outcome.id)}">
-    <div class="field"><label>Resultat d'aprenentatge</label><input name="outcomeName" maxlength="200" required placeholder="Nom del resultat d'aprenentatge" value="${escapeHtml(outcome.name)}"></div>
-    <div class="field"><label>Descripció</label><textarea name="outcomeDescription" maxlength="600">${escapeHtml(outcome.description)}</textarea></div>
-    <div class="field"><label>Criteris d'avaluació</label><div class="criteria-list">${outcome.criteria.map(competencyCriterionMarkup).join("")}</div></div>
-    <div class="outcome-actions"><button class="button" type="button" data-add-criterion>${icon("plus")} Afegeix criteri</button><button class="text-button" type="button" data-remove-outcome>${icon("trash")} Elimina el resultat</button></div>
+    <div class="field"><label>Resultat d'aprenentatge</label><input name="outcomeName" maxlength="200" required ${locked ? "readonly" : ""} placeholder="Nom del resultat d'aprenentatge" value="${escapeHtml(outcome.name)}"></div>
+    <div class="field"><label>Descripció</label><textarea name="outcomeDescription" maxlength="600" ${locked ? "readonly" : ""}>${escapeHtml(outcome.description)}</textarea></div>
+    <div class="field"><label>Criteris d'avaluació</label><div class="criteria-list">${criteria.join("")}</div></div>
+    <div class="outcome-actions"><button class="button" type="button" data-add-criterion>${icon("plus")} Afegeix criteri</button>${locked ? "" : `<button class="text-button" type="button" data-remove-outcome>${icon("trash")} Elimina el resultat</button>`}</div>
   </section>`;
 }
 
@@ -1801,18 +1802,26 @@ function renderCompetencyDetail() {
     return;
   }
   const bank = isBankCompetency(competency.id);
+  const locked = isSharedBankCompetency(competency.id);
+  const minimumCriterionIds = locked ? bankCriterionIds(competency.id) : null;
   const modified = bank && JSON.stringify(withoutUnmodifiedBank({ competencies: [competency] }).competencies).length > 2;
+  const lockedField = locked ? "readonly" : "";
   content.innerHTML = `<button class="detail-back" type="button" data-back="competencies">${icon("arrow-left")} ${state.currentView === "administration-competencies" ? "Torna a les competències del banc" : "Torna a les competències"}</button>
-    ${pageHeading(bank ? "BANC DE COMPETÈNCIES" : "COMPETÈNCIA PRÒPIA", escapeHtml(competency.name), bank ? (modified ? "Aquesta competència del banc té canvis propis." : "Competència del banc compartit. Si l'edites, els canvis només s'apliquen a les teves dades.") : "Edita’n tota la informació.")}
-    <form id="competency-form" data-competency-id="${escapeHtml(competency.id)}">
-      <div class="field"><label for="competency-detail-name">Nom de la competència</label><input id="competency-detail-name" name="name" required maxlength="140" value="${escapeHtml(competency.name)}"></div>
-      <div class="field"><label for="competency-detail-description">Descripció</label><textarea id="competency-detail-description" name="description" maxlength="500">${escapeHtml(competency.description)}</textarea></div>
-      <div class="field"><label for="competency-detail-type">Tipus de competència</label><select id="competency-detail-type" name="competencyType"><option value="specific" ${competency.competencyType !== "transversal" ? "selected" : ""}>No transversal</option><option value="transversal" ${competency.competencyType === "transversal" ? "selected" : ""}>Transversal</option></select></div>
-      ${competencyTagEditor("educationalLevel", "Nivells educatius", competency.educationalLevels, EDUCATIONAL_LEVELS.flatMap(stage => stage.levels), "Afegeix un nivell…")}
-      ${competencyTagEditor("subject", "Matèries", competency.subjects, knownCompetencySubjects(), "Afegeix una matèria…", true)}
+    ${pageHeading(bank ? "BANC DE COMPETÈNCIES" : "COMPETÈNCIA PRÒPIA", escapeHtml(competency.name), locked ? (modified ? "Competència del banc. Els criteris afegits es desen només a les teves dades." : "Competència del banc. Pots afegir criteris d'avaluació; les propietats i els criteris mínims no es poden modificar.") : bank ? "Edita’n tota la informació." : "Edita’n tota la informació.")}
+    <form id="competency-form" data-competency-id="${escapeHtml(competency.id)}"${locked ? ' data-locked-bank="true"' : ""}>
+      <div class="field"><label for="competency-detail-name">Nom de la competència</label><input id="competency-detail-name" name="name" required maxlength="140" ${lockedField} value="${escapeHtml(competency.name)}"></div>
+      <div class="field"><label for="competency-detail-description">Descripció</label><textarea id="competency-detail-description" name="description" maxlength="500" ${lockedField}>${escapeHtml(competency.description)}</textarea></div>
+      <div class="field"><label for="competency-detail-type">Tipus de competència</label>${locked
+        ? `<input id="competency-detail-type" name="competencyType" readonly value="${competency.competencyType === "transversal" ? "Transversal" : "No transversal"}">`
+        : `<select id="competency-detail-type" name="competencyType"><option value="specific" ${competency.competencyType !== "transversal" ? "selected" : ""}>No transversal</option><option value="transversal" ${competency.competencyType === "transversal" ? "selected" : ""}>Transversal</option></select>`}</div>
+      ${locked
+        ? `<div class="field"><label>Nivells educatius</label><div class="tag-list">${competency.educationalLevels.map(level => `<span class="badge">${escapeHtml(level)}</span>`).join("")}</div></div>
+      <div class="field"><label>Matèries</label><div class="tag-list">${competency.subjects.map(subject => `<span class="badge">${escapeHtml(subject)}</span>`).join("")}</div></div>`
+        : `${competencyTagEditor("educationalLevel", "Nivells educatius", competency.educationalLevels, EDUCATIONAL_LEVELS.flatMap(stage => stage.levels), "Afegeix un nivell…")}
+      ${competencyTagEditor("subject", "Matèries", competency.subjects, knownCompetencySubjects(), "Afegeix una matèria…", true)}`}
       <h2 class="section-title">Resultats d'aprenentatge</h2>
-      <div id="competency-outcomes">${competency.learningOutcomes.map(competencyOutcomeMarkup).join("")}</div>
-      <div class="outcome-actions"><button class="button" type="button" data-add-outcome>${icon("plus")} Afegeix resultat d'aprenentatge</button></div>
+      <div id="competency-outcomes">${competency.learningOutcomes.map(outcome => competencyOutcomeMarkup(outcome, locked, minimumCriterionIds)).join("")}</div>
+      ${locked ? "" : `<div class="outcome-actions"><button class="button" type="button" data-add-outcome>${icon("plus")} Afegeix resultat d'aprenentatge</button></div>`}
       <div class="outcome-actions"><button class="button button-primary" type="submit">${icon("check")} Desa els canvis</button>${bank ? "" : `<button class="button danger-text" type="button" data-delete-competency="${escapeHtml(competency.id)}">${icon("trash")} Elimina la competència</button>`}${modified ? `<button class="button" type="button" data-restore-competency>${icon("undo")} Restaura el valor del banc</button>` : ""}</div>
     </form>`;
 }
