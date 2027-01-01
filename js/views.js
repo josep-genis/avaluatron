@@ -8,7 +8,7 @@ import {
   getCurrentAcademicYear, getLevelOffers, getOfferingStudents, getSequenceActivities, getSequenceItems, isLectureItem, getStudentEnrollment,
   canTeacherEditSubjectRubric, canTeacherGradeEvidence, canSeeStudent, canSeeSubject, canSeeClassGroup,
   canEditSubjectRecords, hasLimitedAccess, isTeacherStudent, getSituationTrimester, getSequenceTotalHours, getSequenceItemsHours, isSequenceOverrideItem,
-  getSubjectDurationLabel, isValidSubjectSequenceHours
+  getSubjectDurationLabel, isValidSubjectSequenceHours, getLevelWeeklyHours, getTrimesterExpectedHours, getValidSubjectSequenceHours
 } from "./data.js";
 import {
   SCORE_BY_LEVEL, LEVEL_LABELS, NOT_SUBMITTED_LEVEL, NOT_SUBMITTED_LABEL, DISCARDED_LEVEL, DISCARDED_LABEL,
@@ -1802,12 +1802,12 @@ function renderCompetencyDetail() {
     return;
   }
   const bank = isBankCompetency(competency.id);
-  const locked = isSharedBankCompetency(competency.id);
+  const locked = isSharedBankCompetency(competency.id) && !devAccessEnabled();
   const minimumCriterionIds = locked ? bankCriterionIds(competency.id) : null;
   const modified = bank && JSON.stringify(withoutUnmodifiedBank({ competencies: [competency] }).competencies).length > 2;
   const lockedField = locked ? "readonly" : "";
   content.innerHTML = `<button class="detail-back" type="button" data-back="competencies">${icon("arrow-left")} ${state.currentView === "administration-competencies" ? "Torna a les competències del banc" : "Torna a les competències"}</button>
-    ${pageHeading(bank ? "BANC DE COMPETÈNCIES" : "COMPETÈNCIA PRÒPIA", escapeHtml(competency.name), locked ? (modified ? "Competència del banc. Els criteris afegits es desen només a les teves dades." : "Competència del banc. Pots afegir criteris d'avaluació; les propietats i els criteris mínims no es poden modificar.") : bank ? "Edita’n tota la informació." : "Edita’n tota la informació.")}
+    ${pageHeading(bank ? "BANC DE COMPETÈNCIES" : "COMPETÈNCIA PRÒPIA", escapeHtml(competency.name), locked ? (modified ? "Competència del banc. Els criteris afegits es desen només a les teves dades." : "Competència del banc. Pots afegir criteris d'avaluació; les propietats i els criteris mínims no es poden modificar.") : bank ? "Competència del banc. Pots editar-ne tots els elements. Els canvis només s'apliquen a les teves dades." : "Edita’n tota la informació.")}
     <form id="competency-form" data-competency-id="${escapeHtml(competency.id)}"${locked ? ' data-locked-bank="true"' : ""}>
       <div class="field"><label for="competency-detail-name">Nom de la competència</label><input id="competency-detail-name" name="name" required maxlength="140" ${lockedField} value="${escapeHtml(competency.name)}"></div>
       <div class="field"><label for="competency-detail-description">Descripció</label><textarea id="competency-detail-description" name="description" maxlength="500" ${lockedField}>${escapeHtml(competency.description)}</textarea></div>
@@ -1916,7 +1916,7 @@ function renderSubjectDetail() {
       ? `<button class="text-button" type="button" data-edit-level="${escapeHtml(level.id)}">${icon("edit-pencil")} Edita nivell</button>`
       : "";
     return `<article class="record-card level-record-card" data-open-level="${escapeHtml(level.id)}" tabindex="0" role="link" aria-label="Obre el seguiment de ${escapeHtml(level.name || "el nivell")} de ${escapeHtml(subject.name)}"><div class="record-card-top"><div><h3>${escapeHtml(level.name || "Sense nivell")}</h3><p>${groups.length ? escapeHtml(groups.map(group => `${group.name} (${group.type})`).join(", ")) : "Sense grups assignats"}</p></div><span class="badge">${groups.length} ${groups.length === 1 ? "grup" : "grups"}</span></div>
-      <div class="level-card-metrics"><span>${students.length} ${students.length === 1 ? "alumne" : "alumnes"}</span><span>${sequenceActivities.length} ${sequenceActivities.length === 1 ? "activitat" : "activitats"}</span><span>${situations} ${situations === 1 ? "situació" : "situacions"}</span><span>${hours.toLocaleString("ca-ES")} h</span></div>
+      <div class="level-card-metrics"><span>${students.length} ${students.length === 1 ? "alumne" : "alumnes"}</span><span>${sequenceActivities.length} ${sequenceActivities.length === 1 ? "activitat" : "activitats"}</span><span>${situations} ${situations === 1 ? "situació" : "situacions"}</span><span>${getLevelWeeklyHours(level).toLocaleString("ca-ES")} h/setmana</span><span>${hours.toLocaleString("ca-ES")} h</span></div>
       <div class="record-footer"><span>Mitjana de l'assignatura</span>${gradeBadge(average)}</div><div class="record-actions"><span class="text-button subject-open-label">Obre seguiment ${icon("arrow-right")}</span><button class="text-button" type="button" data-open-level-sequence="${escapeHtml(level.id)}">Obre seqüència</button>${levelEditButton}</div></article>`;
   }).join("");
   const responsibleTeachers = (subject.responsibleTeachers || []).filter(Boolean);
@@ -2131,8 +2131,9 @@ function renderLevelDetail() {
       const trimesterHours = getSequenceItemsHours(level.situations
         .filter(situation => getSituationTrimester(situation) === item.trimester)
         .flatMap(situation => situation.activities), data.activities);
-      const trimesterWarning = trimesterHours !== 11
-        ? `<span class="sequence-trimester-warning" role="img" aria-label="${trimesterHours} hores en lloc de 11" title="Aquest trimestre suma ${trimesterHours.toLocaleString("ca-ES")} h; se n'esperen 11">${icon("warning-triangle")}</span>`
+      const expectedTrimesterHours = getTrimesterExpectedHours(level);
+      const trimesterWarning = trimesterHours !== expectedTrimesterHours
+        ? `<span class="sequence-trimester-warning" role="img" aria-label="${trimesterHours} hores en lloc de ${expectedTrimesterHours}" title="Aquest trimestre suma ${trimesterHours.toLocaleString("ca-ES")} h; se n'esperen ${expectedTrimesterHours.toLocaleString("ca-ES")}">${icon("warning-triangle")}</span>`
         : "";
       trimesterSeparator = `<tr class="sequence-trimester-separator"><td colspan="3"><strong>${item.trimester === 1 ? "1r trimestre" : item.trimester === 2 ? "2n trimestre" : "3r trimestre"}</strong></td><td class="sequence-trimester-hours">${trimesterWarning}<b>${trimesterHours.toLocaleString("ca-ES")} h</b></td><td></td></tr>`;
     }
@@ -2197,7 +2198,7 @@ function renderLevelDetail() {
     return `<span class="badge">${escapeHtml(group.name)} · ${group.type} · ${groupStudents.length} alumnes</span>`;
   }).join("");
   content.innerHTML = `<button class="detail-back" type="button" data-back="level">${icon("arrow-left")} Torna als nivells de ${escapeHtml(subject.name)}</button>
-    ${pageHeading(escapeHtml(level.name.toUpperCase()), escapeHtml(subject.name), "Planificació programativa i ofertes docents separades per curs i grup.", `<button class="button" type="button" data-open-level-sequence>Obre seqüència ${icon("arrow-right")}</button><button class="button" type="button" data-action="create-teaching-offer">${icon("plus")} Afegeix oferta</button><button class="button" type="button" data-edit-level="${escapeHtml(level.id)}">${icon("edit-pencil")} Edita nivell</button>`)}
+    ${pageHeading(escapeHtml(level.name.toUpperCase()), escapeHtml(subject.name), `Planificació programativa i ofertes docents separades per curs i grup. ${getLevelWeeklyHours(level).toLocaleString("ca-ES")} h lectives a la setmana.`, `<button class="button" type="button" data-open-level-sequence>Obre seqüència ${icon("arrow-right")}</button><button class="button" type="button" data-action="create-teaching-offer">${icon("plus")} Afegeix oferta</button><button class="button" type="button" data-edit-level="${escapeHtml(level.id)}">${icon("edit-pencil")} Edita nivell</button>`)}
     <div class="metric-grid">
       <div class="metric-card"><div class="metric-top"><span>Grups assignats</span>${icon("view-grid", "metric-icon")}</div><div class="metric-value">${groups.length}</div></div>
       <div class="metric-card"><div class="metric-top"><span>Alumnes</span>${icon("group", "metric-icon")}</div><div class="metric-value">${students.length}</div></div>
@@ -2217,7 +2218,7 @@ function renderLevelDetail() {
     <section class="panel" style="margin-top:14px"><div class="panel-heading"><div><h2 class="section-title">Progrés competencial</h2><span class="section-caption">Mitjana del grup ponderada per la contribució de cada activitat i les hores de dedicació</span></div></div>
       ${competencyRows || '<div class="empty-state">Aquest nivell encara no té competències assignades. Edita’l per seleccionar-ne.</div>'}</section>
     <section class="panel" style="margin-top:14px"><div class="panel-heading"><div><h2 class="section-title">Qualificacions per trimestre</h2><span class="section-caption">Mitjana del grup segons les situacions assignades a cada trimestre i el pes diari vigent</span></div><div class="record-actions"><select data-trimester-report-select aria-label="Trimestre de l'informe"><option value="1">1r trimestre</option><option value="2">2n trimestre</option><option value="3">3r trimestre</option></select><button class="button" type="button" data-export-trimester-reports ${students.length ? "" : "disabled"}>${icon("download")} Informes trimestrals (ZIP)</button></div></div>
-      ${!isValidSubjectSequenceHours(level, data.activities) ? '<div class="warning-banner">Falten definicions de durada: aquesta seqüència suma ' + escapeHtml(getSequenceTotalHours(level, data.activities).toLocaleString("ca-ES")) + ' h. Els valors possibles són 11 h, 22 h i 33 h.</div>' : ""}
+      ${!isValidSubjectSequenceHours(level, data.activities) ? `<div class="warning-banner">Falten definicions de durada: aquesta seqüència suma ${escapeHtml(getSequenceTotalHours(level, data.activities).toLocaleString("ca-ES"))} h. Amb ${escapeHtml(getLevelWeeklyHours(level).toLocaleString("ca-ES"))} h a la setmana, els valors possibles són ${getValidSubjectSequenceHours(level).map(hours => `${hours.toLocaleString("ca-ES")} h`).join(", ")}.</div>` : ""}
       ${competencies.length ? trimesterCompetencyChart : '<div class="empty-state">Aquest nivell encara no té competències assignades.</div>'}</section>
     <section class="panel" style="margin-top:14px"><div class="panel-heading"><div><h2 class="section-title">Seguiment de l'alumnat</h2><span class="section-caption">Resultat de cada alumne a les competències d'aquesta assignatura</span></div></div>
       ${students.length ? `<div class="table-wrap"><table class="assessment-table subject-student-table"><thead><tr><th rowspan="2">Alumne</th><th rowspan="2">Exempció</th><th colspan="4">Específiques</th><th colspan="4">Transversals</th></tr><tr><th>Total</th><th>1r trimestre</th><th>2n trimestre</th><th>3r trimestre</th><th>Total</th><th>1r trimestre</th><th>2n trimestre</th><th>3r trimestre</th></tr></thead><tbody>${studentRows}</tbody></table></div>` : `<div class="empty-state"><strong>Sense dades per mostrar</strong>Assigna alumnes a un grup classe d'aquest nivell.</div>`}</section>`;
@@ -2250,8 +2251,9 @@ function renderLevelSequence() {
       const trimesterHours = getSequenceItemsHours(situations
         .filter(record => getSituationTrimester(record) === trimester)
         .flatMap(record => record.activities), data.activities);
-      const trimesterWarning = trimesterHours !== 11
-        ? `<span class="trimester-hours-warning" role="img" aria-label="${trimesterHours} hores en lloc de 11" title="Aquest trimestre suma ${trimesterHours.toLocaleString("ca-ES")} h; se n'esperen 11">${icon("warning-triangle")}</span>`
+      const expectedTrimesterHours = getTrimesterExpectedHours(level);
+      const trimesterWarning = trimesterHours !== expectedTrimesterHours
+        ? `<span class="trimester-hours-warning" role="img" aria-label="${trimesterHours} hores en lloc de ${expectedTrimesterHours}" title="Aquest trimestre suma ${trimesterHours.toLocaleString("ca-ES")} h; se n'esperen ${expectedTrimesterHours.toLocaleString("ca-ES")}">${icon("warning-triangle")}</span>`
         : "";
       trimesterSeparator = `<div class="trimester-separator" role="separator"><strong>${trimester === 1 ? "1r trimestre" : trimester === 2 ? "2n trimestre" : "3r trimestre"}</strong><span>${trimesterWarning}${trimesterHours.toLocaleString("ca-ES")} h</span></div>`;
     }
@@ -2305,7 +2307,7 @@ function renderLevelSequence() {
       <div class="metric-card"><div class="metric-top"><span>Hores planificades</span>${icon("clock", "metric-icon")}</div><div class="metric-value">${totalHours.toLocaleString("ca-ES")}</div></div>
       <div class="metric-card"><div class="metric-top"><span>Ofertes docents</span>${icon("view-grid", "metric-icon")}</div><div class="metric-value">${getLevelOffers(data, level.id, subject.id).length}</div></div>
     </div>
-    ${isValidSubjectSequenceHours(level, data.activities) ? `<p class="section-caption">${escapeHtml(getSubjectDurationLabel(level, data.activities))} · ${totalHours.toLocaleString("ca-ES")} h</p>` : `<div class="warning-banner">Falten definicions de durada: la seqüència suma ${totalHours.toLocaleString("ca-ES")} h. Una assignatura vàlida ha de tenir 11 h (trimestral), 22 h (bitrimestral) o 33 h (anual).</div>`}
+    ${isValidSubjectSequenceHours(level, data.activities) ? `<p class="section-caption">${escapeHtml(getSubjectDurationLabel(level, data.activities))} · ${totalHours.toLocaleString("ca-ES")} h · ${getLevelWeeklyHours(level).toLocaleString("ca-ES")} h a la setmana</p>` : `<div class="warning-banner">Falten definicions de durada: la seqüència suma ${totalHours.toLocaleString("ca-ES")} h. Amb ${getLevelWeeklyHours(level).toLocaleString("ca-ES")} h a la setmana, una assignatura vàlida ha de tenir ${getValidSubjectSequenceHours(level).map((hours, index) => `${hours.toLocaleString("ca-ES")} h (${["trimestral", "bitrimestral", "anual"][index]})`).join(", ")}.</div>`}
     <p class="section-caption">Les contribucions de les evidències i preguntes es calculen per competència i es ponderen segons les hores de dedicació.</p>
     ${situations.length ? `<div class="sequence-situation-list">${situationCards}</div>` : emptyState("Seqüència buida", "Afegeix una situació d'aprenentatge per començar a organitzar-hi activitats.", "add-learning-situation", "Afegeix situació")}`;
 }

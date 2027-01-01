@@ -3,7 +3,8 @@ import {
   getOfferingStudents, getSequenceActivities, getSequenceItems, getStudentEnrollment,
   STUDENT_ADAPTATIONS, validateData as validateStoredData, canTeacherEditSubjectRubric, canTeacherGradeEvidence,
   canSeeStudent, canEditSubjectRecords,
-  normalizeTrimester, getSequenceTotalHours, getSubjectDurationLabel, isValidSubjectSequenceHours
+  normalizeTrimester, getSequenceTotalHours, getSubjectDurationLabel, isValidSubjectSequenceHours,
+  getLevelWeeklyHours, getTrimesterExpectedHours, getValidSubjectSequenceHours
 } from "./js/data.js";
 import { data, state, setData } from "./js/state.js";
 import {
@@ -23,7 +24,7 @@ import { EDUCATIONAL_LEVELS } from "./js/education.js";
 import { openSwipeDeck } from "./js/swipe-followup.js";
 import { planStudentImport } from "./js/student-csv.js";
 import { planDailyImport } from "./js/daily-csv.js";
-import { withoutUnmodifiedBank, getBankCompetency, isBankCompetency, isSharedBankCompetency, constrainBankCompetency } from "./js/competency-bank.js";
+import { withoutUnmodifiedBank, getBankCompetency, isBankCompetency, isSharedBankCompetency, constrainBankCompetency, constrainBankCompetencies } from "./js/competency-bank.js";
 import { openActivityReport, openActivityGroupReports, openGroupAssessmentForms } from "./js/activity-report.js";
 import { exportActivityReportsBatch, exportTrimesterReportsBatch } from "./js/activity-batch-report.js";
 import {
@@ -69,12 +70,12 @@ let pendingExport = null;
 function loadData() {
   const saved = localStorage.getItem(STORAGE_KEY);
   if (!saved) {
-    const initialData = validateData(clone(EMPTY_DATA));
+    const initialData = applyBankCompetencyPolicy(validateData(clone(EMPTY_DATA)));
     localStorage.setItem(STORAGE_KEY, JSON.stringify(withoutUnmodifiedBank(initialData)));
     return initialData;
   }
   const storedData = JSON.parse(saved);
-  const validatedData = validateData(storedData);
+  const validatedData = applyBankCompetencyPolicy(validateData(storedData));
   const serialized = JSON.stringify(withoutUnmodifiedBank(validatedData));
   if (serialized !== saved) {
     localStorage.setItem(STORAGE_KEY, serialized);
@@ -85,13 +86,18 @@ function loadData() {
 try {
   setData(loadData());
 } catch (error) {
-  setData(validateData(clone(EMPTY_DATA)));
+  setData(applyBankCompetencyPolicy(validateData(clone(EMPTY_DATA))));
   setSaveStatus("No s'han pogut carregar les dades");
   showToast(`Error en carregar les dades locals: ${error.message}`, true);
 }
 
 function validateData(value) {
   return validateStoredData(value, makeId);
+}
+
+function applyBankCompetencyPolicy(value) {
+  if (!devAccessEnabled()) constrainBankCompetencies(value.competencies);
+  return value;
 }
 
 function saveData() {
@@ -611,13 +617,19 @@ function openLevelDialog(levelId = null) {
   const competencyFields = levelCompetencyFields(selectedCompetencyIds);
   const situations = level?.situations || [];
   const sequenceDuration = level ? getSequenceTotalHours(level, data.activities) : 0;
+  const weeklyHours = getLevelWeeklyHours(level);
+  const trimesterHours = getTrimesterExpectedHours(level);
+  const durationOptions = getValidSubjectSequenceHours(level)
+    .map((hours, index) => `${hours.toLocaleString("ca-ES")} h (${["trimestral", "bitrimestral", "anual"][index]})`)
+    .join(", ");
   const durationWarning = level && !isValidSubjectSequenceHours(level, data.activities)
-    ? `<div class="warning-banner">Falten definicions de durada: aquesta seqüència suma ${sequenceDuration.toLocaleString("ca-ES")} h. Els valors possibles són 11 h (trimestral), 22 h (bitrimestral) i 33 h (anual). Pots desar igualment i corregir-ho després.</div>`
+    ? `<div class="warning-banner">Falten definicions de durada: aquesta seqüència suma ${sequenceDuration.toLocaleString("ca-ES")} h. Amb ${weeklyHours.toLocaleString("ca-ES")} h a la setmana, els valors possibles són ${durationOptions}. Pots desar igualment i corregir-ho després.</div>`
     : level
       ? `<span class="field-hint">${escapeHtml(getSubjectDurationLabel(level, data.activities))}: ${sequenceDuration.toLocaleString("ca-ES")} h</span>`
       : "";
   openDialog(level ? "Edita el nivell" : "Afegeix un nivell", "Defineix la planificació programativa i la seqüència d'activitats sense vincular-la a grups d'alumnes.", `<div class="form-grid">
     <div class="field full"><label for="level-name">Nivell educatiu</label><select id="level-name" name="name" required>${educationalLevelOptions(level?.name || "").replace('<option value="">Sense nivell</option>', '<option value="">Tria un nivell</option>')}</select></div>
+    <div class="field full"><label for="level-weekly-hours">Hores lectives a la setmana</label><input id="level-weekly-hours" name="weeklyHours" type="number" min="0.25" max="20" step="0.25" required value="${weeklyHours}"><span class="field-hint">Un trimestre té 11 h lectives per cada hora setmanal. Amb ${weeklyHours.toLocaleString("ca-ES")} h a la setmana, cada trimestre ha de sumar ${trimesterHours.toLocaleString("ca-ES")} h.</span></div>
     <div class="field full"><label>Competències avaluades en aquest nivell</label><div id="level-competencies">${competencyFields}</div><span class="field-hint">Les contribucions del nivell es calculen a partir de les evidències de cada activitat.</span></div>
   </div>
   ${durationWarning}
@@ -942,7 +954,7 @@ function importData(file) {
   reader.onload = () => {
     try {
       if (!requirePupilProfile()) return;
-      const imported = validateData(JSON.parse(String(reader.result)));
+      const imported = applyBankCompetencyPolicy(validateData(JSON.parse(String(reader.result))));
       const formatDate = value => new Date(value).toLocaleString("ca-ES");
       const importedTime = Date.parse(imported.savedAt);
       const currentTime = Date.parse(data.savedAt);
@@ -1579,7 +1591,10 @@ document.addEventListener("click", event => {
     if (event.target.closest("[data-restore-competency]")) {
       const original = getBankCompetency(competencyForm.dataset.competencyId);
       const index = data.competencies.findIndex(item => item.id === competencyForm.dataset.competencyId);
-      if (original && index >= 0 && globalThis.confirm("Vols treure els criteris afegits i tornar als criteris mínims del banc?")) {
+      const restoreMessage = devAccessEnabled()
+        ? "Vols restaurar aquesta competència al valor del banc?"
+        : "Vols treure els criteris afegits i tornar als criteris mínims del banc?";
+      if (original && index >= 0 && globalThis.confirm(restoreMessage)) {
         const previousData = clone(data);
         data.competencies[index] = original;
         if (!saveData()) setData(previousData);
@@ -2363,6 +2378,11 @@ dialogForm.addEventListener("submit", event => {
       showToast("Selecciona competències vàlides per a aquest nivell.", true);
       return;
     }
+    const weeklyHours = Number(formData.get("weeklyHours"));
+    if (!Number.isFinite(weeklyHours) || weeklyHours <= 0 || weeklyHours > 20) {
+      showToast("Indica les hores lectives setmanals d'aquest nivell.", true);
+      return;
+    }
     const existingSituations = new Map((level?.situations || []).map(situation => [situation.id, situation]));
     const existingItems = new Map(getSequenceItems(level || { situations: [] }).map(item => [item.id, item]));
     const situations = [...dialogContent.querySelectorAll(".subject-sequence-situation")].map(situationElement => ({
@@ -2407,12 +2427,15 @@ dialogForm.addEventListener("submit", event => {
         })
       };
     });
-    const updatedLevel = { id: level?.id || makeId("niv"), name, competencyIds, situations: updatedSituations };
+    const updatedLevel = { id: level?.id || makeId("niv"), name, weeklyHours, competencyIds, situations: updatedSituations };
     if (level) Object.assign(level, updatedLevel);
     else subject.levels.push(updatedLevel);
     const totalHours = getSequenceTotalHours(updatedLevel, data.activities);
     if (!isValidSubjectSequenceHours(updatedLevel, data.activities)) {
-      showToast(`Falta definir la durada de l'assigatura: ${totalHours.toLocaleString("ca-ES")} h. Els valors vàlids són 11 h (trimestral), 22 h (bitrimestral) i 33 h (anual).`, true);
+      const durationOptions = getValidSubjectSequenceHours(updatedLevel)
+        .map((hours, index) => `${hours.toLocaleString("ca-ES")} h (${["trimestral", "bitrimestral", "anual"][index]})`)
+        .join(", ");
+      showToast(`Falta definir la durada de l'assignatura: ${totalHours.toLocaleString("ca-ES")} h. Els valors vàlids són ${durationOptions}.`, true);
     }
     state.selectedLevelId = updatedLevel.id;
     state.currentView = "subjects";
@@ -2621,7 +2644,7 @@ content.addEventListener("submit", event => {
     description: field(item, "outcomeDescription"),
     criteria: [...item.querySelectorAll(".criterion-row")].map(row => ({ id: row.dataset.criterionId, text: field(row, "criterionText") }))
   }));
-  if (isSharedBankCompetency(competency.id)) {
+  if (isSharedBankCompetency(competency.id) && !devAccessEnabled()) {
     competency.learningOutcomes = learningOutcomes;
     Object.assign(competency, constrainBankCompetency(competency));
   } else {
@@ -3020,7 +3043,7 @@ cloud = createCloud({
     if (dialog.open) dialog.close();
     state.accountId = cloud?.getAccountId?.() || null;
     setCentreClient(cloud?.getClient?.() || null);
-    setData(value);
+    setData(applyBankCompetencyPolicy(value));
     setView("overview");
     syncNavigation();
   },
@@ -3028,6 +3051,9 @@ cloud = createCloud({
   onAccessChange: () => {
     state.accountId = cloud?.getAccountId?.() || null;
     setCentreClient(cloud?.getClient?.() || null);
+    const refreshed = cloud?.readActive?.();
+    if (refreshed) setData(applyBankCompetencyPolicy(refreshed));
+    else setData(loadData());
     render();
   }
 });

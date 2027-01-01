@@ -243,6 +243,10 @@ try {
   };
   assertEqual(getSequenceTotalHours(durationLevel, data.activities), 11, "Les recuperacions no alteren la durada planificada vàlida");
   assertEqual(isValidSubjectSequenceHours(durationLevel, data.activities), true, "La durada vàlida ignora les hores de recuperació");
+  const weeklyDurationLevel = { weeklyHours: 2, situations: durationLevel.situations };
+  assertEqual(isValidSubjectSequenceHours(weeklyDurationLevel, data.activities), false, "11 h no basten si el nivell s'imparteix 2 h a la setmana");
+  weeklyDurationLevel.situations = [{ activities: [{ activityId: "first", hours: 22 }] }];
+  assertEqual(isValidSubjectSequenceHours(weeklyDurationLevel, data.activities), true, "22 h són un trimestre vàlid amb 2 h setmanals");
   const groupGrade = ["student", "student-2"]
     .map(studentId => getLevelCompetencyTrimesterGrade(data, level, studentId, "competency", 1, "subject"))
     .reduce((total, grade) => total + grade, 0) / 2;

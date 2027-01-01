@@ -697,6 +697,10 @@ export function createCloud({ readLocal, applyData, validate, serialize, notify,
     isActive() { return Boolean(active); },
     getAccountId() { return active?.userId || null; },
     getClient() { return client && active && !projectMismatch ? client : null; },
+    readActive() {
+      if (!active || !cache?.payload) return null;
+      return validate(cache.payload);
+    },
     save(payload) {
       if (!active) return false;
       if (stale) throw new Error("Una altra pestanya ha modificat aquesta còpia. Recarrega abans de desar.");

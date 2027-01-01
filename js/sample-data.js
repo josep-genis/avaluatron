@@ -45,6 +45,7 @@ export const sampleData = {
         {
           id: "niv-1",
           name: "4t d'ESO",
+          weeklyHours: 1,
           classGroupIds: ["gc-1", "gc-2"],
           competencyIds: ["co-1", "co-2"],
           situations: [

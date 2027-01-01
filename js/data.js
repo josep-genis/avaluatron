@@ -3,7 +3,7 @@ import { supportDataAuthorised } from "./compliance.js";
 import { institutionAccessLevel, loadInstitutionAccess } from "./institution-access.js";
 import { devAccessEnabled } from "./dev-access.js";
 import { EDUCATIONAL_LEVEL_NAMES } from "./education.js";
-import { mergeCompetencyBank, migrateLegacyTransversalCompetencies, upgradePlaceholderTechnologyCompetencies, constrainBankCompetencies } from "./competency-bank.js";
+import { mergeCompetencyBank, migrateLegacyTransversalCompetencies, upgradePlaceholderTechnologyCompetencies } from "./competency-bank.js";
 import {
   EVALUATION_TYPES, getEvaluationItems, getQuestionFormat, isQuestionBasedEvaluation
 } from "./assessment.js";
@@ -55,7 +55,22 @@ export function getSequenceItemsHours(items, activities = []) {
 }
 
 export const TRIMESTER_HOURS = 11;
+export const DEFAULT_WEEKLY_HOURS = 1;
 export const VALID_SUBJECT_SEQUENCE_HOURS = [11, 22, 33];
+
+export function getLevelWeeklyHours(level) {
+  const hours = Number(level?.weeklyHours);
+  return Number.isFinite(hours) && hours > 0 ? hours : DEFAULT_WEEKLY_HOURS;
+}
+
+export function getTrimesterExpectedHours(level) {
+  return TRIMESTER_HOURS * getLevelWeeklyHours(level);
+}
+
+export function getValidSubjectSequenceHours(level) {
+  const trimesterHours = getTrimesterExpectedHours(level);
+  return [trimesterHours, trimesterHours * 2, trimesterHours * 3];
+}
 
 export function normalizeTrimester(value) {
   const trimester = Number(value);
@@ -72,14 +87,15 @@ export function getSequenceTotalHours(level, activities = []) {
 
 export function getSubjectDurationLabel(level, activities = []) {
   const hours = getSequenceTotalHours(level, activities);
-  if (hours === 11) return "Assignatura trimestral";
-  if (hours === 22) return "Assignatura bitrimestral";
-  if (hours === 33) return "Assignatura anual";
+  const trimesterHours = getTrimesterExpectedHours(level);
+  if (hours === trimesterHours) return "Assignatura trimestral";
+  if (hours === trimesterHours * 2) return "Assignatura bitrimestral";
+  if (hours === trimesterHours * 3) return "Assignatura anual";
   return null;
 }
 
 export function isValidSubjectSequenceHours(level, activities = []) {
-  return VALID_SUBJECT_SEQUENCE_HOURS.includes(getSequenceTotalHours(level, activities));
+  return getValidSubjectSequenceHours(level).includes(getSequenceTotalHours(level, activities));
 }
 
 export function getTrimesterSequenceItems(level, trimester) {
@@ -533,7 +549,6 @@ export function validateData(value, makeId) {
   migrateLegacyTransversalCompetencies(value);
   mergeCompetencyBank(value.competencies);
   upgradePlaceholderTechnologyCompetencies(value.competencies);
-  constrainBankCompetencies(value.competencies);
   for (const competency of value.competencies) {
     if (!competency || typeof competency !== "object") continue;
     competency.description ??= "";
@@ -892,6 +907,15 @@ export function validateData(value, makeId) {
       if (!Array.isArray(level.competencyIds) || level.competencyIds.some(id => !competencyIds.has(id)) || new Set(level.competencyIds).size !== level.competencyIds.length) {
         throw new Error("hi ha una llista de competències invàlida per a un nivell.");
       }
+      if (level.weeklyHours !== undefined) {
+        const weeklyHours = Number(level.weeklyHours);
+        if (!Number.isFinite(weeklyHours) || weeklyHours <= 0 || weeklyHours > 20) {
+          throw new Error("les hores setmanals d'un nivell no són vàlides.");
+        }
+        level.weeklyHours = weeklyHours;
+      } else {
+        level.weeklyHours = DEFAULT_WEEKLY_HOURS;
+      }
       delete level.classGroupIds;
       delete level.additionalGroupIds;
       if (level.situations !== undefined && !Array.isArray(level.situations)) throw new Error("la llista de situacions d'aprenentatge no és vàlida.");
@@ -999,8 +1023,9 @@ export function validateData(value, makeId) {
       }
       let cumulativeHours = 0;
       const allDefaultTrimester = situationRecords.every(situation => situation.trimester === null || situation.trimester === 1);
+      const trimesterHours = getTrimesterExpectedHours(level);
       const inferredFromLegacy = allDefaultTrimester &&
-        [22, 33].includes(situationRecords.reduce((total, record) =>
+        [trimesterHours * 2, trimesterHours * 3].includes(situationRecords.reduce((total, record) =>
           total + getSequenceItemsHours(record.activities || [], value.activities)
         , 0));
       for (const situation of situationRecords) {
@@ -1009,10 +1034,10 @@ export function validateData(value, makeId) {
             total + getSequenceItemsHours(record.activities || [], value.activities)
           , 0);
           const inferredBoundary = cumulativeHours + getSequenceItemsHours(situation.activities || [], value.activities);
-          if (totalHours === 22) {
-            situation.trimester = inferredBoundary <= 11 ? 1 : 2;
-          } else if (totalHours === 33) {
-            situation.trimester = inferredBoundary <= 11 ? 1 : inferredBoundary <= 22 ? 2 : 3;
+          if (totalHours === trimesterHours * 2) {
+            situation.trimester = inferredBoundary <= trimesterHours ? 1 : 2;
+          } else if (totalHours === trimesterHours * 3) {
+            situation.trimester = inferredBoundary <= trimesterHours ? 1 : inferredBoundary <= trimesterHours * 2 ? 2 : 3;
           } else {
             situation.trimester = 1;
           }
